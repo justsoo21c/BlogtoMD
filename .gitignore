@@ -36,6 +36,17 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# 키 이름만 적는 견본은 올린다
+!.env.example
+
+# 비밀 파일
+credentials.json
+token.json
+
+# 실행 기록·산출물·임시 작업 (맨 위 폴더만. 앞의 /가 없으면 app/logs 같은 화면까지 빠진다)
+/logs/
+/output/
+/.tmp/
 
 # vercel
 .vercel
