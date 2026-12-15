@@ -8,13 +8,6 @@
       "computedHash": "675fa06c75ff768956f7143723409a33588d6203d01091b458c7b604ce008fe2",
       "installMode": "copy"
     },
-    "agent-browser": {
-      "source": "vercel-labs/agent-browser",
-      "sourceType": "github",
-      "skillPath": "skills/agent-browser/SKILL.md",
-      "computedHash": "a0dfac7503f69bcf529b2660fc79964064c4f179eb65695904ddc45fc0d99d20",
-      "installMode": "copy"
-    },
     "audit-evals": {
       "source": "toy-crane/skills",
       "sourceType": "github",
@@ -106,13 +99,6 @@
       "computedHash": "34924dcbdea0f6dc3d0fb258e2fe7eddbee378a79b6778836c063e62db2c6e04",
       "installMode": "copy"
     },
-    "next-dev-loop": {
-      "source": "vercel/next.js",
-      "sourceType": "github",
-      "skillPath": "skills/next-dev-loop/SKILL.md",
-      "computedHash": "abe7b5e77b26f95ab21304b10ce1003a41e4e75b601505d76c8a0294e33a450d",
-      "installMode": "copy"
-    },
     "pr": {
       "source": "toy-crane/skills",
       "sourceType": "github",
@@ -167,13 +153,6 @@
       "sourceType": "github",
       "skillPath": "skills/workflow/setup-issue-tracker/SKILL.md",
       "computedHash": "98695323c49cd44e698892adf2c2758ee57390261b4242ece4e5fa93202afed2",
-      "installMode": "copy"
-    },
-    "shadcn": {
-      "source": "shadcn-ui/ui",
-      "sourceType": "github",
-      "skillPath": "skills/shadcn/SKILL.md",
-      "computedHash": "388962d16c7a4f13aaeee0d8f128e50a87df8553d42ef7988c39c0e1c74a40e8",
       "installMode": "copy"
     },
     "shape-idea": {
