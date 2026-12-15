@@ -1,0 +1,24 @@
+[project]
+name = "template-toy-crane"
+version = "0.1.0"
+description = "Claude Code 작업용 Python 명령창 프로그램 템플릿"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+# 스킬 폴더 안의 테스트(.claude/skills/**/test_*.py)가 섞이지 않게 tests/만 모은다.
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = [".claude/skills", ".agents"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]

@@ -1,5 +1,8 @@
 {
   "outputStyle": "natural-korean",
+  "env": {
+    "PYTHONUTF8": "1"
+  },
   "extraKnownMarketplaces": {
     "toycrane": {
       "source": {
@@ -107,8 +110,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node",
-            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/run-tests.mjs"],
+            "command": "uv",
+            "args": ["run", "--no-project", "python", "${CLAUDE_PROJECT_DIR}/.claude/hooks/run_tests.py"],
             "timeout": 120,
             "onFailure": "block",
             "statusMessage": "테스트 실행 중"
