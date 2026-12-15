@@ -1,13 +1,3 @@
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
-
 # 언어
 
 모든 대화는 한글로 한다. 답변, 질문, 커밋 메시지, PR 문안까지 해당된다.
@@ -20,8 +10,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - 새로 설치할 때는 `skills add`에 `--copy`를 붙인다. 붙이지 않으면 symlink로 설치된다. `skills-lock.json`에 `installMode: copy`가 남아 있으면 `skills update`와 `skills install`도 복사로 설치한다.
 - `update-project-skills` 등 스킬 본문이 `.claude/skills/<name>`을 symlink로 가정하거나 검증하더라도 이 방식이 우선한다.
 
-# 브라우저 검증
+# 실행 검증
 
-- 실행 중인 앱의 런타임 검증은 `next-dev-loop` 스킬(`/_next/mcp` + `agent-browser`)로 한다. 브라우저 확인을 요구하는 다른 스킬(`implement`, `build-prototype` 등)도 같은 도구를 쓴다.
-- `agent-browser`를 세션에서 처음 쓰기 전에 `agent-browser skills get core`를 실행해 설치된 버전의 사용법을 읽고 따른다.
-- Playwright(`e2e/*.spec.ts`, `bun run test:e2e`)는 반복 실행할 E2E 테스트 코드 전용이다. 런타임 검증을 Playwright 스크립트로 대신하지 않는다.
+- 이 프로젝트는 화면 없는 Python 명령창 프로그램이다. 바뀐 동작은 테스트 통과에 그치지 말고 실제 명령으로 한 번 돌려 `output/`의 결과 파일과 `logs/`의 기록을 직접 열어 확인한다.
+- 돈·외부 발송·삭제가 걸린 기능은 모의 실행(`DRY_RUN`)으로 확인한다. 실제 실행은 사장 허락을 받는다.
+- 스킬 본문(`implement` 등)이 브라우저 확인이나 로컬 서버 인계를 요구하면, 그 단계는 위 방식으로 대신하고 실행한 명령과 결과 파일 경로를 인계한다.

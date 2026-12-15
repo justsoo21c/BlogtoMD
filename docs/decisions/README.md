@@ -2,6 +2,5 @@
 
 현재 결정만 보관합니다. 변경하려는 주제와 맞닿은 계약만 읽습니다.
 
-- [ui-composition](ui-composition.md) — Read when choosing UI components, page composition, visual tokens, or custom interface boundaries.
-- [dependency-versions](dependency-versions.md) — Read when upgrading dependencies, pinning versions, or wondering why TypeScript stays on 6.x.
+- [python-cli-runtime](python-cli-runtime.md) — Read when choosing how the program runs or shows results, or wondering why there is no web app, screen, or deployment.
 - [skill-installation](skill-installation.md) — Read when installing, updating, or editing project skills, or wondering why `.claude/skills` holds copies instead of symlinks.
