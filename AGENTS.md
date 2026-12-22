@@ -10,6 +10,12 @@
 - 새로 설치할 때는 `skills add`에 `--copy`를 붙인다. 붙이지 않으면 symlink로 설치된다. `skills-lock.json`에 `installMode: copy`가 남아 있으면 `skills update`와 `skills install`도 복사로 설치한다.
 - `update-project-skills` 등 스킬 본문이 `.claude/skills/<name>`을 symlink로 가정하거나 검증하더라도 이 방식이 우선한다.
 
+# 외부 기술 최신 문서
+
+<!-- add-stack-context: gemini-api start -->
+- **Gemini API (`google-genai`)**: Gemini를 부르는 코드를 쓰거나 고치기 전에 `gemini-api-dev` 스킬을 읽고, 공식 문서 색인(<https://aistudio.google.com/llms.txt>)에서 해당 페이지(각 페이지 주소 끝에 `.md`)를 그때그때 받아 읽는다. 문서 내용은 `uv.lock`에 설치된 `google-genai` 버전과 맞춰 본다. 기억이나 저장해 둔 사본을 최신으로 여기지 않는다.
+<!-- add-stack-context: gemini-api end -->
+
 # 화면 검토
 
 이 프로젝트는 PySide6 데스크톱 프로그램이다. 화면은 아래 세 단계를 거친다. 테스트 통과만으로 화면 작업을 끝내지 않는다.
