@@ -1,0 +1,724 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>BlogtoMD 시안</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens: no design system yet; Qt default (Windows) look.
+        Error colour copied from gui/main_window.py (#b3261e). Font: Windows system stack. ── */
+  :root {
+    --background: #f6f6f6;
+    --surface: #ffffff;
+    --window: #f0f0f0;
+    --foreground: #1f1f1f;
+    --muted: #6b6b6b;
+    --line: #c8c8c8;
+    --accent: #0067c0;
+    --select: #cce4f7;
+    --error: #b3261e;
+    --error-bg: #fbeaea;
+    --warn: #8a5a00;
+    --warn-bg: #fff4d6;
+    --info-bg: #e8f1fb;
+    --ok: #1e7b34;
+    --ok-bg: #e7f4ea;
+    --mark: #fff176;
+    --radius: 4px;
+    --font: "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 1240px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+
+  /* ── product: one desktop window drawn with shapes Qt default widgets can make ── */
+  .win { width: 1120px; height: 720px; min-width: 900px; min-height: 600px;
+         resize: both; overflow: hidden; margin: 8px auto 0; position: relative;
+         display: flex; flex-direction: column;
+         background: var(--window); border: 1px solid #8f8f8f;
+         box-shadow: 0 6px 24px rgba(0,0,0,.18); font-size: 13px; }
+  .win.min { width: 900px; height: 600px; }
+  .titlebar { display: flex; align-items: center; height: 32px; padding: 0 0 0 12px;
+              background: #fff; border-bottom: 1px solid #e3e3e3; font-size: 12px; flex: none }
+  .titlebar .t { flex: 1 }
+  .titlebar .caps { display: flex }
+  .titlebar .caps span { width: 46px; height: 32px; display: grid; place-items: center; color: #444 }
+  .topbar { flex: none; padding: 10px 14px 8px; display: grid; gap: 4px; border-bottom: 1px solid #dadada }
+  .row { display: flex; gap: 8px; align-items: center }
+  label.lbl { white-space: nowrap }
+  input.line, textarea.edit { font: inherit; color: var(--foreground); background: #fff;
+               border: 1px solid #8f8f8f; border-radius: 3px }
+  input.line { flex: 1; min-width: 0; height: 28px; padding: 0 8px }
+  textarea.edit { width: 100%; min-height: 52px; padding: 5px 8px; resize: vertical }
+  input.line:focus, textarea.edit:focus { outline: none; border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent) }
+  button.btn { height: 28px; padding: 0 12px; font: inherit; border: 1px solid #adadad; border-radius: 3px;
+               background: #fdfdfd; color: var(--foreground); cursor: pointer; white-space: nowrap }
+  button.btn:hover:not(:disabled) { background: #e5f1fb; border-color: #0078d4 }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff }
+  button.btn.primary:hover:not(:disabled) { background: #005a9e }
+  button.btn:disabled { color: #a0a0a0; background: #f3f3f3; border-color: #d0d0d0; cursor: default }
+  .hint { color: var(--muted); font-size: 12px }
+  .content { flex: 1; min-height: 0; display: flex; flex-direction: column }
+  .pad { padding: 12px 14px; overflow: auto; display: grid; gap: 10px; align-content: start; max-width: 720px }
+  fieldset.group { border: 1px solid var(--line); border-radius: 3px; margin: 0; padding: 8px 12px 12px; min-width: 0 }
+  fieldset.group > legend { padding: 0 4px }
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
+  .steps li { display: flex; gap: 8px }
+  .steps .mark { width: 14px; text-align: center; color: var(--muted) }
+  .steps li.done .mark { color: var(--ok) }
+  .steps li.now { font-weight: 600 }
+  .steps li.now .mark { color: var(--accent) }
+  .steps li.todo { color: var(--muted) }
+  progress.bar { width: 100%; height: 14px; margin-top: 8px; accent-color: #06b025 }
+  .notice { border: 1px solid; border-radius: 3px; padding: 8px 10px; overflow-wrap: anywhere }
+  .notice.error { color: var(--error); background: var(--error-bg); border-color: #e7b9b5 }
+  .notice.warn { color: var(--warn); background: var(--warn-bg); border-color: #ecd28a }
+  .notice.info { color: #0b3e6f; background: var(--info-bg); border-color: #b5d0ee }
+  .notice.ok { color: #14532d; background: var(--ok-bg); border-color: #a8d5b3 }
+  .notice b { display: block; margin-bottom: 2px }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px }
+  .path { font-family: Consolas, ui-monospace, monospace; font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+  .statusbar { flex: none; height: 24px; padding: 0 10px; display: flex; align-items: center;
+               border-top: 1px solid #d9d9d9; background: #f0f0f0; color: var(--muted); font-size: 12px }
+
+  /* review layout */
+  .rhead { flex: none; padding: 8px 14px; display: grid; gap: 6px; border-bottom: 1px solid #dadada }
+  .rtitle { display: flex; gap: 10px; align-items: baseline }
+  .rtitle .t { font-weight: 600; font-size: 14px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .meta { color: var(--muted); font-size: 12px; white-space: nowrap }
+  .split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(420px, 1fr) 6px minmax(320px, 1fr) }
+  .splitter { background: #e3e3e3; border-left: 1px solid #d0d0d0; border-right: 1px solid #d0d0d0; cursor: col-resize }
+  .left { min-height: 0; display: flex; flex-direction: column }
+  .plist { flex: 1; min-height: 0; overflow: auto; background: #fff; border-bottom: 1px solid var(--line) }
+  table.ptab { font-size: inherit; border-collapse: collapse; width: 100%; table-layout: fixed }
+  table.ptab th, table.ptab td { padding: 4px 8px; text-align: left; font-weight: normal; border-bottom: 1px solid #eee;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  table.ptab thead th { position: sticky; top: 0; background: #f3f3f3; border-bottom: 1px solid #d6d6d6; z-index: 1 }
+  table.ptab col.c1 { width: 132px } table.ptab col.c3 { width: 108px }
+  table.ptab tr.grp td { background: #f7f7f7; font-weight: 600; color: #333; border-top: 1px solid #e2e2e2 }
+  table.ptab tr.sub td { color: var(--muted); font-size: 12px; background: #fbfbfb; padding-left: 14px }
+  table.ptab tr.item { cursor: pointer }
+  table.ptab tr.item:hover td { background: #f0f7fd }
+  table.ptab tr.item.sel td { background: var(--select) }
+  table.ptab td.v.none { color: var(--muted); font-style: italic }
+  .st { font-size: 12px; white-space: nowrap }
+  .st.sure { color: var(--ok) }
+  .st.pic, .st.amb { color: var(--warn); font-weight: 600 }
+  .st.chk { color: var(--error); font-weight: 600 }
+  .st.none { color: var(--muted) }
+  .st.done { color: var(--ok) }
+  .detail { flex: none; padding: 10px 12px; display: grid; gap: 6px; background: var(--window) }
+  .detail .dh { display: flex; gap: 8px; align-items: baseline }
+  .detail .dh b { font-size: 13px }
+  .kv { display: grid; grid-template-columns: 74px 1fr; gap: 4px 8px; align-items: start; font-size: 12px }
+  .kv .k { color: var(--muted); padding-top: 2px }
+  .kv .q { background: #fff; border: 1px solid #e0e0e0; border-radius: 3px; padding: 3px 6px; overflow-wrap: anywhere; max-height: 64px; overflow: auto }
+  .right { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: #fff }
+  .right .rbar { flex: none; display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #e3e3e3; background: #fafafa }
+  .right .rbar .meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+  .rhead .notice { padding: 5px 10px }
+  .rhead .notice b { display: inline; margin: 0 6px 0 0 }
+  .src { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px; line-height: 1.65; font-size: 13px }
+  .src p { margin: 0 0 10px }
+  .src h4 { margin: 14px 0 6px; font-size: 13px }
+  .src mark { background: var(--mark); outline: 2px solid #f2c200; border-radius: 2px; padding: 0 1px }
+  .fig { margin: 8px 0 12px; border: 1px solid #e3e3e3; padding: 6px; border-radius: 3px }
+  .fig.on { outline: 3px solid #f2c200; outline-offset: 1px }
+  .fig .wf-pic { height: 150px; display: grid; place-items: center; color: #777; font-size: 12px; text-align: center; padding: 8px }
+  .fig .cap { font-size: 12px; color: var(--muted); margin-top: 4px }
+  .rfoot { flex: none; display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-top: 1px solid #dadada; background: #f7f7f7 }
+  .rfoot .left-count { flex: 1; font-weight: 600 }
+  .rfoot .left-count.zero { color: var(--ok) }
+
+  /* modal dialog (QMessageBox) */
+  .modal { position: absolute; inset: 32px 0 0 0; background: rgba(0,0,0,.25); display: grid; place-items: center }
+  .dialog { width: 440px; background: #fff; border: 1px solid #8f8f8f; box-shadow: 0 8px 30px rgba(0,0,0,.25) }
+  .dialog .dt { height: 30px; display: flex; align-items: center; padding: 0 10px; font-size: 12px; border-bottom: 1px solid #e3e3e3 }
+  .dialog .db { padding: 14px 16px; display: flex; gap: 12px }
+  .dialog .icon { font-size: 26px; color: #c27c00; line-height: 1 }
+  .dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 12px; background: #f3f3f3 }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<main class="sh-stage">
+
+  <!-- ───────────── 변환: link input, progress, notices, errors ───────────── -->
+  <section data-screen="convert" data-title="변환"
+           data-states="검수 중인 글,다시 변환 확인(검수 중),완성한 글,다시 변환 확인,링크 아님,접속 막힘,로그인 필요,전략 없음,AI 실패">
+    <div class="win" data-component="new:MainWindow">
+      <div class="titlebar"><span class="t">BlogtoMD</span><span class="caps"><span>─</span><span>☐</span><span>✕</span></span></div>
+      <div class="topbar" data-component="new:LinkInput">
+        <div class="row">
+          <label class="lbl" for="link">블로그 글 링크</label>
+          <input id="link" class="line" placeholder="네이버·티스토리·해외 블로그 글 주소를 붙여 넣으세요">
+          <button id="go" class="btn primary">변환</button>
+        </div>
+        <div class="hint">한 번에 글 한 편씩 변환합니다. 변환이 끝나면 인자를 원문과 맞춰 보는 화면으로 넘어갑니다.</div>
+      </div>
+      <div class="content">
+        <div class="pad">
+          <fieldset class="group" id="progress" hidden data-component="new:ProgressGroup">
+            <legend>변환 중</legend>
+            <ul class="steps" id="steps">
+              <li><span class="mark">○</span>글 읽는 중</li>
+              <li><span class="mark">○</span>사진 받는 중 <span class="hint" id="imgcount"></span></li>
+              <li><span class="mark">○</span>AI가 인자를 정리하는 중 (보통 30초~1분)</li>
+              <li><span class="mark">○</span>근거가 원문에 있는지 검사하는 중</li>
+            </ul>
+            <progress class="bar" id="bar" max="4" value="0"></progress>
+          </fieldset>
+
+          <div class="notice info" data-when="검수 중인 글,다시 변환 확인(검수 중)" data-component="new:ResumeNotice">
+            <b>이 글은 검수하던 중입니다. (2026-12-22 오후 2:15 변환, 확인할 인자 5개 남음)</b>
+            퀀트투자, VAA 중도형 전략 : 안정적인 투자를 원한다면? (+시트 공유)
+            <div class="actions"><button class="btn primary" data-go-review>이어서 검수</button><button class="btn" data-reconvert>처음부터 다시 변환</button></div>
+          </div>
+          <div class="notice ok" data-when="완성한 글,다시 변환 확인" data-component="new:AlreadyDoneNotice">
+            <b>이 글은 2026-12-20 오후 3:41에 MD를 완성했습니다. (사장 검수함)</b>
+            퀀트투자, VAA 중도형 전략 : 안정적인 투자를 원한다면? (+시트 공유)
+            <div class="actions"><button class="btn primary">문서 열기</button><button class="btn" data-go-review>다시 검수</button><button class="btn" data-reconvert>처음부터 다시 변환</button></div>
+          </div>
+
+          <div class="notice error" data-when="링크 아님"><b>블로그 글 주소가 아닙니다.</b>"https://"로 시작하는 글 주소를 붙여 넣어 주세요.</div>
+          <div class="notice error" data-when="접속 막힘"><b>이 사이트(alphaarchitect.com)는 프로그램 접속을 막고 있어 읽을 수 없습니다.</b>같은 전략을 소개한 다른 글을 찾아 주세요.</div>
+          <div class="notice error" data-when="로그인 필요"><b>로그인해야 보이는 글입니다.</b>지금은 로그인 없이 읽히는 글만 변환합니다.</div>
+          <div class="notice error" data-when="전략 없음"><b>이 글에서 백테스트할 투자 전략을 찾지 못했습니다.</b>투자 전략의 규칙(투자 대상, 사고파는 조건 등)이 담긴 글인지 확인해 주세요.</div>
+          <div class="notice error" data-when="AI 실패"><b>AI가 응답하지 않았습니다. 오늘의 무료 사용 한도를 넘었을 수 있습니다.</b>무료 한도는 매일 한국 시간 오후 5시(여름에는 4시)에 다시 채워집니다. 그 뒤에 다시 변환해 주세요.
+            <div class="actions"><button class="btn" id="retry">다시 시도</button></div></div>
+        </div>
+      </div>
+      <div class="statusbar" id="cstatus">준비됨</div>
+
+      <div class="modal" data-when="다시 변환 확인,다시 변환 확인(검수 중)" data-component="new:ConfirmDialog">
+        <div class="dialog">
+          <div class="dt">BlogtoMD</div>
+          <div class="db"><span class="icon">⚠</span>
+            <div><b>처음부터 다시 변환할까요?</b><br>사장님이 확인하거나 고친 내용이 모두 사라집니다. 완성한 MD가 있으면 새 변환 결과로 바뀝니다.</div></div>
+          <div class="df"><button class="btn" id="dlg-yes">다시 변환</button><button class="btn primary" id="dlg-no">취소</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── 검수: parameters left, source right ───────────── -->
+  <section data-screen="review" data-title="검수"
+           data-states="모두 확인함,완성,전략 두 개,확인 필요 있음,본문 잘림">
+    <div class="win" data-component="new:MainWindow">
+      <div class="titlebar"><span class="t">BlogtoMD</span><span class="caps"><span>─</span><span>☐</span><span>✕</span></span></div>
+      <div class="topbar" data-component="new:LinkInput">
+        <div class="row">
+          <label class="lbl" for="link2">블로그 글 링크</label>
+          <input id="link2" class="line" value="https://m.blog.naver.com/kimwh253967/222990512771">
+          <button class="btn" id="new-convert">새 글 변환</button>
+        </div>
+      </div>
+      <div class="content">
+        <div class="rhead">
+          <div class="rtitle"><span class="t" id="r-title"></span><span class="meta" id="r-meta"></span></div>
+          <div class="notice error" id="r-chk" hidden><b>근거 문장이 원문에 없는 인자가 있습니다 (빨간 "확인 필요").</b>지어낸 값일 수 있으니 원문에서 직접 확인하거나 고쳐 주세요.</div>
+          <div class="notice warn" data-when="본문 잘림"><b>본문이 잘렸을 수 있습니다 ("회원 전용" 부분 있음).</b>빠진 인자가 있을 수 있으니 [원문 열기]로 전체 글을 확인하세요.</div>
+        </div>
+        <div class="split">
+          <div class="left">
+            <div class="plist" data-component="new:ParamTable">
+              <table class="ptab">
+                <colgroup><col class="c1"><col><col class="c3"></colgroup>
+                <thead><tr><th>인자</th><th>값</th><th>상태</th></tr></thead>
+                <tbody id="ptbody"></tbody>
+              </table>
+            </div>
+            <div class="detail" data-component="new:ParamEditor">
+              <div class="dh"><b id="d-name"></b><span class="st" id="d-st"></span></div>
+              <textarea class="edit" id="d-val"></textarea>
+              <div class="kv">
+                <span class="k">AI가 낸 값</span><span id="d-ai"></span>
+                <span class="k">근거</span><span class="q" id="d-ev"></span>
+              </div>
+              <div class="row">
+                <button class="btn" id="d-ok">맞음 (확인)</button>
+                <button class="btn" id="d-save">고친 값 저장</button>
+                <button class="btn" id="d-revert">AI 값으로 되돌리기</button>
+              </div>
+            </div>
+          </div>
+          <div class="splitter"></div>
+          <div class="right" data-component="new:SourceView">
+            <div class="rbar"><span class="meta" title="원문 (글자와 사진) · 고른 인자의 근거 위치로 이동합니다">원문 · 고른 인자의 근거 위치로 이동합니다</span><button class="btn">원문 열기(브라우저)</button></div>
+            <div class="src" id="src"></div>
+          </div>
+        </div>
+        <div class="rfoot" data-component="new:FinishBar">
+          <span class="left-count" id="r-left"></span>
+          <span class="path" id="r-path" hidden></span>
+          <button class="btn" id="r-open" hidden>문서 열기</button>
+          <button class="btn" id="r-folder" hidden>폴더 열기</button>
+          <button class="btn primary" id="r-finish">MD 완성</button>
+        </div>
+      </div>
+      <div class="statusbar" id="rstatus">검수 중 · 고친 내용은 자동으로 저장됩니다</div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+    document.dispatchEvent(new CustomEvent('proto-state', { detail: { screen: current.dataset.screen, state: active } }));
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+  applyTheme();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+</script>
+
+<script>
+  /* ── dummy data. Source text below is written for this prototype (not copied from the blog). ── */
+  const STATUS_LABEL = { sure: '확실', pic: '그림에서 읽음', amb: '애매함', none: '글에 없음', chk: '확인 필요', ok: '사장 확인', edit: '사장 수정', fill: '사장이 채움' };
+  const NEEDS = s => s === 'pic' || s === 'amb' || s === 'chk';
+
+  const VAA_SRC = `
+    <p>오늘은 미국 시장에서 쓸 수 있는 'VAA 중도형' 전략을 소개합니다. 시장 분위기가 조금이라도 나빠지면 곧바로 피하는 방식이라 안정성이 높습니다.</p>
+    <h4>모멘텀 점수</h4>
+    <div class="fig" id="fig2"><div class="wf-pic">그림 2 · 모멘텀 점수 공식 슬라이드</div><div class="cap">그림 2</div></div>
+    <p>최근 1개월 수익률에 가장 큰 가중치를 주고 12개월 수익률에 가장 작은 가중치를 주므로, 최근 흐름에 민감한 전략입니다.</p>
+    <h4>투자 대상 ETF</h4>
+    <p id="s-assets">주식 SPY, QQQ, IWM, VGK, EWJ, EEM / 리츠 VNQ / 금 GLD / 원자재 DBC / 채권 HYG, LQD, TLT 의 공격형 12개와, 안전자산 LQD, IEF, SHY 3개에 투자합니다.</p>
+    <h4>매수 전략 1. 안전자산 비중</h4>
+    <div class="fig" id="fig4"><div class="wf-pic">그림 4 · 하락 추세 ETF 수에 따른 안전자산 비중 표<br>(0개 0% · 1개 25% · 2개 50% · 3개 75% · 4개 이상 100%)</div><div class="cap">그림 4</div></div>
+    <p id="s-4over">하락 추세인 ETF가 많을수록 투자 환경이 어렵다는 뜻이며, 4개만 넘어도 자산 전체를 안전자산에 넣어야 합니다.</p>
+    <h4>매수 전략 2·3</h4>
+    <p id="s-safe">안전자산 비중만큼은 안전자산 ETF 중 모멘텀 점수가 가장 높은 1개를 삽니다.</p>
+    <p id="s-attack">나머지 금액은 공격형 ETF 중 모멘텀 점수가 가장 높은 5개 ETF에 똑같이 나눠 삽니다.</p>
+    <h4>리밸런싱</h4>
+    <p id="s-rebal">리밸런싱은 월 1회를 원칙으로 합니다.</p>
+    <h4>최대 하락폭(MDD)</h4>
+    <div class="fig" id="fig9"><div class="wf-pic">그림 9 · 낙폭 그래프 (1973~2018, 출처 표시: AllocateSmartly.com)</div><div class="cap">그림 9</div></div>
+    <p id="s-mdd">가장 크게 떨어진 시기는 2004~2005년으로 -10.2%였습니다.</p>
+    <h4>기대 수익률</h4>
+    <p id="s-20y">기대 수익률 역시 최근 20년간의 데이터입니다.</p>
+    <p id="s-cagr">CAGR 12.9% · 수익 난 달 73.4% · MDD -10.2%</p>
+    <p id="s-sharpe">다른 전략과의 비교표에서 VAA 중도형의 샤프지수는 1.07입니다.</p>
+    <p>S&amp;P 500 추종 ETF와 비교하면 수익은 높고 낙폭은 훨씬 작았습니다.</p>`;
+
+  const DATA = {
+    vaa: {
+      title: '퀀트투자, VAA 중도형 전략 : 안정적인 투자를 원한다면? (+시트 공유)',
+      meta: '네이버 블로그 · 감부 · 사진 12장 · 전략 1개',
+      path: 'output\\2026-12-22_naver_kimwh253967_222990512771\\전략문서.md',
+      src: VAA_SRC,
+      groups: [{ name: 'VAA 중도형', items: [
+        { sec: '백테스트 인자' },
+        { n: '투자 대상', v: '공격형 12개: SPY, QQQ, IWM, VGK, EWJ, EEM, VNQ, GLD, DBC, HYG, LQD, TLT / 안전 3개: LQD, IEF, SHY', s: 'sure', ev: '"주식 SPY, QQQ, IWM, VGK, EWJ, EEM / 리츠 VNQ …"', at: 's-assets' },
+        { n: '신호·점수 공식', v: '모멘텀 점수 = 1개월 수익률×12 + 3개월×4 + 6개월×2 + 12개월×1', s: 'pic', ev: '그림 2', at: 'fig2' },
+        { n: '안전자산 비중', v: '하락 ETF(점수 0 이하) 0개 0%, 1개 25%, 2개 50%, 3개 75%, 4개 이상 100%', s: 'amb', ev: '그림 4 "4개 이상 100%" ↔ 본문 "4개만 넘어도 자산 전체를 안전자산에"', at: 's-4over', fig: 'fig4', mark: '4개만 넘어도' },
+        { n: '안전자산 선택', v: '안전 3개 중 점수 최고 1개', s: 'sure', ev: '"안전자산 ETF 중 모멘텀 점수가 가장 높은 1개를 삽니다."', at: 's-safe' },
+        { n: '공격 자산 선택', v: '공격형 중 점수 상위 5개, 동일 비중', s: 'sure', ev: '"모멘텀 점수가 가장 높은 5개 ETF에 똑같이 나눠 삽니다."', at: 's-attack' },
+        { n: '리밸런싱 주기', v: '월 1회', s: 'sure', ev: '"리밸런싱은 월 1회를 원칙으로 합니다."', at: 's-rebal' },
+        { n: '리밸런싱 시점', v: '', s: 'none' },
+        { n: '백테스트 기간', v: '최근 20년 (정확한 날짜 없음)', s: 'amb', ev: '본문 "최근 20년간의 데이터" ↔ 그림 9 가로축 1973~2018', at: 's-20y', fig: 'fig9', mark: '최근 20년간의 데이터' },
+        { n: '거래 비용·세금', v: '', s: 'none' },
+        { n: '배당 처리', v: '', s: 'none' },
+        { n: '데이터 출처', v: 'AllocateSmartly.com (그래프 출처 표시)', s: 'pic', ev: '그림 9 오른쪽 아래 표시', at: 'fig9' },
+        { n: '비교 기준', v: 'S&P 500 추종 ETF', s: 'sure', ev: '"S&P 500 추종 ETF와 비교하면 …"', at: 'src' },
+        { sec: '블로그 주장 성과 · 최근 20년 (기간은 애매함)' },
+        { n: '연평균 수익률', v: '12.9%', s: 'sure', ev: '"CAGR 12.9%"', at: 's-cagr', mark: 'CAGR 12.9%' },
+        { n: '최대 낙폭', v: '-10.2% (2004~2005년)', s: 'sure', ev: '"2004~2005년으로 -10.2%였습니다."', at: 's-mdd', mark: '-10.2%' },
+        { n: '수익 난 달 비율', v: '73.4%', s: 'sure', ev: '"수익 난 달 73.4%"', at: 's-cagr', mark: '수익 난 달 73.4%' },
+        { n: '샤프 지수', v: '1.07', s: 'chk', ev: '"샤프 지수 : 1.07" — 원문에서 이 문장을 찾지 못했습니다', at: 's-sharpe', mark: '샤프지수는 1.07' },
+      ]}]
+    },
+    gtaa: {
+      title: '동적 자산 배분 전략(퀀트). GTAA 5, GTAA 3 소개 및 운용방법 (+시트 공유 예정)',
+      meta: '네이버 블로그 · 감부 · 사진 14장 · 전략 2개',
+      path: 'output\\2026-12-22_naver_kimwh253967_222967473090\\전략문서.md',
+      src: `<h4>전략 1. GTAA 5</h4>
+        <p id="g-5w">다섯 개 ETF에 자산을 20%씩 나눠 담습니다.</p>
+        <p id="g-ma">각 ETF 가격이 10개월 이동평균보다 높으면 그 ETF를 갖고, 아니면 그 몫은 현금으로 둡니다.</p>
+        <p id="g-rb">리밸런싱은 연 1회입니다.</p>
+        <div class="fig" id="gfig3"><div class="wf-pic">그림 3 · GTAA 5 대상 ETF 목록 슬라이드</div><div class="cap">그림 3</div></div>
+        <p id="g-perf">연평균 9.6%, 금융 위기에도 -11.4%만 떨어졌습니다.</p>
+        <h4>전략 2. GTAA 3 공격형</h4>
+        <div class="fig" id="gfig8"><div class="wf-pic">그림 8 · GTAA 3 공격형 후보 ETF와 선택 규칙 슬라이드</div><div class="cap">그림 8</div></div>
+        <p id="g3-rb">리밸런싱은 월 1회입니다.</p>
+        <p id="g3-perf">CAGR 13.4%, MDD -20.8%를 기록했습니다.</p>`,
+      groups: [
+        { name: '① GTAA 5', items: [
+          { sec: '백테스트 인자' },
+          { n: '투자 대상', v: 'SPY, EFA, IEF, DBC, VNQ', s: 'pic', ev: '그림 3', at: 'gfig3' },
+          { n: '비중 규칙', v: '5개에 20%씩', s: 'sure', ev: '"다섯 개 ETF에 자산을 20%씩 나눠 담습니다."', at: 'g-5w' },
+          { n: '신호·점수 공식', v: '가격 > 10개월 이동평균이면 보유, 아니면 현금', s: 'sure', ev: '"10개월 이동평균보다 높으면 …"', at: 'g-ma' },
+          { n: '리밸런싱 주기', v: '연 1회', s: 'sure', ev: '"리밸런싱은 연 1회입니다."', at: 'g-rb' },
+          { n: '거래 비용·세금', v: '', s: 'none' },
+          { sec: '블로그 주장 성과 · 50년' },
+          { n: '연평균 수익률', v: '9.6%', s: 'sure', ev: '"연평균 9.6%"', at: 'g-perf', mark: '연평균 9.6%' },
+          { n: '최대 낙폭', v: '-11.4%', s: 'sure', ev: '"-11.4%만 떨어졌습니다."', at: 'g-perf', mark: '-11.4%' },
+        ]},
+        { name: '② GTAA 3 공격형', items: [
+          { sec: '백테스트 인자' },
+          { n: '투자 대상', v: '후보 ETF 13개 (그림 8의 목록)', s: 'pic', ev: '그림 8', at: 'gfig8' },
+          { n: '선택 규칙', v: '최근 수익률 상위 3개, 각각 이동평균 위일 때만 보유', s: 'amb', ev: '그림 8에는 "상위 3개", 본문에는 선택 규칙 설명 없음', at: 'gfig8' },
+          { n: '리밸런싱 주기', v: '월 1회', s: 'sure', ev: '"리밸런싱은 월 1회입니다."', at: 'g3-rb' },
+          { n: '거래 비용·세금', v: '', s: 'none' },
+          { sec: '블로그 주장 성과 · 50년' },
+          { n: '연평균 수익률', v: '13.4%', s: 'sure', ev: '"CAGR 13.4%"', at: 'g3-perf', mark: 'CAGR 13.4%' },
+          { n: '최대 낙폭', v: '-20.8%', s: 'sure', ev: '"MDD -20.8%"', at: 'g3-perf', mark: 'MDD -20.8%' },
+        ]},
+      ]
+    }
+  };
+
+  /* ── review screen behaviour ── */
+  let doc = null, sel = null, finished = false;
+  const ptbody = document.getElementById('ptbody');
+  const src = document.getElementById('src');
+
+  function load(key, mode) {
+    doc = JSON.parse(JSON.stringify(DATA[key]));
+    finished = false;
+    doc.groups.forEach(g => g.items.forEach(it => { if (it.n) { it.ai = it.v; it.orig = it.s; } }));
+    if (mode === 'allok') doc.groups.forEach(g => g.items.forEach(it => { if (it.n && NEEDS(it.s)) it.s = it.s === 'amb' ? 'edit' : 'ok'; }));
+    if (mode === 'allok') { const a = findItem('안전자산 비중'); if (a) a.v = '하락 ETF 0개 0%, 1개 25%, 2개 50%, 3개 75%, 4개 이상 100% (그림 4 기준)'; const b = findItem('백테스트 기간'); if (b) b.v = '1973~2018 (그림 9 기준, 본문은 "최근 20년")'; }
+    document.getElementById('r-title').textContent = doc.title;
+    document.getElementById('r-meta').textContent = doc.meta;
+    document.getElementById('r-path').textContent = doc.path;
+    src.innerHTML = doc.src;
+    render();
+    const first = allItems().find(it => NEEDS(it.s)) || allItems()[0];
+    select(first);
+  }
+  const allItems = () => doc.groups.flatMap(g => g.items.filter(it => it.n));
+  const findItem = n => allItems().find(it => it.n === n);
+
+  function render() {
+    ptbody.innerHTML = '';
+    doc.groups.forEach(g => {
+      if (doc.groups.length > 1 || true) {
+        const tr = document.createElement('tr'); tr.className = 'grp';
+        tr.innerHTML = `<td colspan="3">전략 ${g.name.replace(/^([①②③]) /, '$1 ')}</td>`; ptbody.append(tr);
+      }
+      g.items.forEach(it => {
+        const tr = document.createElement('tr');
+        if (it.sec) { tr.className = 'sub'; tr.innerHTML = `<td colspan="3">${it.sec}</td>`; ptbody.append(tr); return; }
+        tr.className = 'item' + (it === sel ? ' sel' : '');
+        const cls = { sure: 'sure', pic: 'pic', amb: 'amb', none: 'none', chk: 'chk', ok: 'done', edit: 'done', fill: 'done' }[it.s];
+        tr.innerHTML = `<td title="${it.n}">${it.n}</td><td class="v ${it.v ? '' : 'none'}" title="${it.v}">${it.v || '글에 없음'}</td><td><span class="st ${cls}">${NEEDS(it.s) ? '● ' : ''}${STATUS_LABEL[it.s]}</span></td>`;
+        tr.onclick = () => select(it);
+        ptbody.append(tr);
+      });
+    });
+    const left = allItems().filter(it => NEEDS(it.s)).length;
+    const lc = document.getElementById('r-left');
+    lc.textContent = finished ? 'MD를 완성했습니다 (사장 검수함)' : left ? `확인할 인자 ${left}개 남음` : '모든 인자를 확인했습니다';
+    lc.classList.toggle('zero', finished || !left);
+    document.getElementById('r-finish').disabled = finished || left > 0;
+    document.getElementById('r-finish').hidden = finished;
+    ['r-path', 'r-open', 'r-folder'].forEach(id => document.getElementById(id).hidden = !finished);
+    document.getElementById('r-chk').hidden = !allItems().some(it => it.s === 'chk');
+    document.getElementById('rstatus').textContent = finished ? '완성 · 2026-12-22 오후 2:31 저장' : '검수 중 · 고친 내용은 자동으로 저장됩니다';
+  }
+
+  function select(it) {
+    sel = it;
+    document.getElementById('d-name').textContent = it.n;
+    const st = document.getElementById('d-st');
+    st.textContent = STATUS_LABEL[it.s]; st.className = 'st ' + ({ ok: 'done', edit: 'done', fill: 'done' }[it.s] || it.s);
+    const val = document.getElementById('d-val');
+    val.value = it.v; val.placeholder = it.orig === 'none' ? '글에 없음. 사장님이 아는 값을 넣으면 "사장이 채움"으로 표시됩니다.' : '';
+    document.getElementById('d-ai').textContent = it.ai || '(글에 없음)';
+    document.getElementById('d-ev').textContent = it.ev || '—';
+    document.getElementById('d-ok').disabled = finished || !NEEDS(it.s);
+    document.getElementById('d-save').disabled = finished;
+    document.getElementById('d-revert').disabled = finished || it.v === it.ai && it.s === it.orig;
+    val.readOnly = finished;
+    // source sync: clear marks, highlight evidence, scroll to it
+    src.querySelectorAll('mark').forEach(m => m.replaceWith(document.createTextNode(m.textContent)));
+    src.querySelectorAll('.fig.on').forEach(f => f.classList.remove('on'));
+    const target = it.at && document.getElementById(it.at);
+    if (it.fig) document.getElementById(it.fig)?.classList.add('on');
+    if (target && target.classList.contains('fig')) target.classList.add('on');
+    if (target && it.mark && target.innerHTML.includes(it.mark)) target.innerHTML = target.innerHTML.replace(it.mark, `<mark>${it.mark}</mark>`);
+    else if (target && !target.classList.contains('fig') && target !== src) target.innerHTML = `<mark>${target.textContent}</mark>`;
+    const scrollTo = (it.fig && it.s === 'amb') ? document.getElementById(it.fig) : target;
+    if (scrollTo && scrollTo !== src) src.scrollTop = scrollTo.offsetTop - src.offsetTop - 48;
+    render();
+  }
+
+  document.getElementById('d-ok').onclick = () => { if (NEEDS(sel.s)) { sel.s = 'ok'; next(); } };
+  document.getElementById('d-save').onclick = () => {
+    const v = document.getElementById('d-val').value.trim();
+    if (v === sel.v && v === sel.ai) return;
+    sel.v = v; sel.s = sel.orig === 'none' ? (v ? 'fill' : 'none') : 'edit'; next();
+  };
+  document.getElementById('d-revert').onclick = () => { sel.v = sel.ai; sel.s = sel.orig; select(sel); };
+  function next() { const n = allItems().find(it => NEEDS(it.s)); select(n || sel); }
+  document.getElementById('r-finish').onclick = () => {
+    finished = true; render(); select(sel);
+    window.prototypeShell.setState('완성');
+  };
+
+  /* preset sync for the review screen */
+  document.addEventListener('proto-state', e => {
+    if (e.detail.screen !== 'review') return;
+    const s = e.detail.state;
+    if (s === '전략 두 개') load('gtaa');
+    else if (s === '모두 확인함') load('vaa', 'allok');
+    else if (s === '완성') { if (!finished) { load('vaa', 'allok'); finished = true; render(); select(sel); } }
+    else if (s === '확인 필요 있음') { load('vaa'); select(findItem('샤프 지수')); }
+    else load('vaa');
+  });
+
+  /* ── convert screen behaviour ── */
+  const link = document.getElementById('link');
+  const go = document.getElementById('go');
+  const progress = document.getElementById('progress');
+  const stepEls = [...document.querySelectorAll('#steps li')];
+  const cstatus = document.getElementById('cstatus');
+  const VAA = 'https://m.blog.naver.com/kimwh253967/222990512771';
+  const LINKS = { '검수 중인 글': VAA, '완성한 글': VAA, '다시 변환 확인': VAA, '다시 변환 확인(검수 중)': VAA, '링크 아님': 'VAA 중도형 전략',
+    '접속 막힘': 'https://alphaarchitect.com/2015/08/the-best-of-alpha-architect-dual-momentum/',
+    '로그인 필요': 'https://cafe.naver.com/chartstudy/1234567', '전략 없음': 'https://psystat.tistory.com/176', 'AI 실패': 'https://psystat.tistory.com/177' };
+  const CSTATUS = { 'Default': '준비됨', '검수 중인 글': '검수하던 글입니다', '완성한 글': '이미 완성한 글입니다', '다시 변환 확인': '이미 완성한 글입니다', '다시 변환 확인(검수 중)': '검수하던 글입니다' };
+  document.addEventListener('proto-state', e => {
+    if (e.detail.screen !== 'convert') return;
+    const s = e.detail.state;
+    progress.hidden = true; link.disabled = go.disabled = false;
+    link.value = s === 'Default' ? '' : (LINKS[s] || link.value);
+    cstatus.textContent = CSTATUS[s] || '변환하지 못했습니다';
+  });
+
+  function resultFor(u) {
+    u = u.trim();
+    if (!/^https?:\/\//.test(u)) return '링크 아님';
+    if (/alphaarchitect/.test(u)) return '접속 막힘';
+    if (/cafe\.naver/.test(u)) return '로그인 필요';
+    if (/psystat\.tistory\.com\/177/.test(u)) return 'AI 실패';
+    if (/222967473090/.test(u)) return 'review:전략 두 개';
+    if (/allocatesmartly/.test(u)) return 'review:본문 잘림';
+    if (/222990512771/.test(u)) return 'review:Default';
+    return '전략 없음';
+  }
+  function setStep(i) {
+    stepEls.forEach((li, k) => { li.className = k < i ? 'done' : k === i ? 'now' : 'todo'; li.querySelector('.mark').textContent = k < i ? '✓' : k === i ? '▶' : '○'; });
+    document.getElementById('bar').value = i;
+    document.getElementById('imgcount').textContent = i >= 1 ? '(12장)' : '';
+  }
+  function run() {
+    const v = link.value, target = resultFor(v);
+    if (target === '링크 아님') { window.prototypeShell.setState(target); link.value = v; return; }
+    window.prototypeShell.setState('Default'); link.value = v;
+    link.disabled = go.disabled = true; progress.hidden = false; cstatus.textContent = '변환 중…';
+    const stopAt = /접속|로그인/.test(target) ? 0 : /AI|전략 없음/.test(target) ? 2 : 4;
+    let i = 0; setStep(0);
+    const timer = setInterval(() => {
+      if (i < stopAt) { setStep(++i); return; }
+      clearInterval(timer);
+      if (target.startsWith('review:')) {
+        window.prototypeShell.showScreen('review');
+        window.prototypeShell.setState(target.slice(7));
+        document.getElementById('link2').value = v;
+      } else { window.prototypeShell.setState(target); link.value = v; }
+    }, 600);
+  }
+  go.onclick = run;
+  link.addEventListener('keydown', e => { if (e.key === 'Enter') run(); });
+  document.getElementById('retry').onclick = run;
+  document.querySelectorAll('[data-go-review]').forEach(b => b.onclick = () => { window.prototypeShell.showScreen('review'); window.prototypeShell.setState(b.closest('[data-when]').dataset.when.startsWith('완성') ? '완성' : 'Default'); });
+  let dlgFrom = '완성한 글';
+  document.querySelectorAll('[data-reconvert]').forEach(b => b.onclick = () => { dlgFrom = document.getElementById('sh-state').value; window.prototypeShell.setState(dlgFrom === '검수 중인 글' ? '다시 변환 확인(검수 중)' : '다시 변환 확인'); });
+  document.getElementById('dlg-no').onclick = () => window.prototypeShell.setState(dlgFrom);
+  document.getElementById('dlg-yes').onclick = () => { window.prototypeShell.setState('Default'); link.value = VAA; run(); };
+  document.getElementById('new-convert').onclick = () => { window.prototypeShell.showScreen('convert'); };
+
+  show(location.hash.slice(1));
+</script>
