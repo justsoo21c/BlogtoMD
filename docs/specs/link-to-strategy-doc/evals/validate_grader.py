@@ -482,6 +482,15 @@ def main() -> int:
     r = grader.grade(c2, record)
     good &= check("비교 기준 칸의 '60/40'으로 10/90 변형과 짝짓지 않음 -> pass", r["pass"] == 1)
 
+    # 공격형 비중: "모든 투자금"도 전액 투자라는 뜻의 맞는 표현이다(v6에서 지어냄으로 잘못 잡힌 적 있음)
+    a = next(c for c in CASES if c["id"] == "kimwh-vaa-aggressive")
+    record = reference(a)
+    row(
+        record, "매수·비중 규칙"
+    ).value = "공격 자산 중 모멘텀 1위 1개의 ETF에 모든 투자금을 투자하고, 안전 자산이 더 좋으면 방어 자산으로 이동"
+    r = grader.grade(a, record)
+    good &= check("비중 칸 '모든 투자금' = 전액 투자로 인정 -> pass, 지어냄 0", r["pass"] == 1 and r["fabricated"] == 0)
+
     v = next(c for c in CASES if c["id"] == "kimwh-vaa-balanced")
     record = reference(v)
     blank(record, "확장 period")
