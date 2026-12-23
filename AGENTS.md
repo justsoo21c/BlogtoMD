@@ -40,3 +40,11 @@
 - 파일을 만드는 기능은 실제로 한 번 돌려 `output/`의 결과 파일과 `logs/`의 기록을 직접 열어 확인한다.
 - 돈·외부 발송·삭제가 걸린 기능은 모의 실행(`DRY_RUN`)으로 확인한다. 실제 실행은 사장 허락을 받는다.
 - 스킬 본문(`implement` 등)이 브라우저 확인이나 로컬 서버 인계를 요구하면, 그 단계는 위 화면 검토로 대신한다. 인계할 때는 실행 명령(`uv run python -m gui`)과 화면 사진 경로를 넘긴다.
+
+# LLM 평가
+
+- 평가 폴더: `docs/specs/link-to-strategy-doc/evals/` (실행기 `runner.py`, 채점기·정답지·사례는 `link-to-strategy-doc/`). 정답지는 `.tmp/build_cases.py`가 아니라 `cases.jsonl`이 기준이다.
+- 지금은 기준 25(변환 3회 × 채점용 12편, 누락·지어냄·섞임 0)를 재는 열린 평가다. 마지막 점수는 35/36이고 `_state.json`에 기록돼 있다. 목표(36/36)에 닿기 전에는 `regression/`으로 졸업시키지 않는다.
+- 실행: `PYTHONUTF8=1 PYTHONPATH=. uv run python docs/specs/link-to-strategy-doc/evals/runner.py <변형 이름> --split tune|graded --reps 3` (진짜 Gemini 호출, 무료 키). 이미 점수가 있는 시도는 다시 돌지 않는다.
+- 채점기를 고친 뒤에는 AI를 부르지 않고 `regrade.py <변형 이름>`으로 저장된 답을 다시 채점하고, `validate_grader.py`로 채점기를 검증한다.
+- 변형 폴더(`baseline/`, `v1/`…)와 글 캐시에는 블로그 본문이 들어 있어 올리지 않는다(저작권). 정답지에는 티커·숫자만 적는다.

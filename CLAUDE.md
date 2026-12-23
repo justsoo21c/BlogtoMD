@@ -34,7 +34,7 @@
   - 전체 테스트: `uv run pytest` / 한 파일만: `uv run pytest tests/test_x.py`
   - 린트·서식: `uv run ruff check`, `uv run ruff format --check`. 훅은 린트를 돌리지 않으니 커밋 전에 직접 돌린다.
   - 프로그램 실행: `uv run python -m gui`
-  - 화면 사진: `uv run python -m tools.snapshot` (전부) / `uv run python -m tools.snapshot main-error` (일부). `.tmp/screens/`에 기본 크기와 최소 크기로 저장된다. 찍을 화면 상태 목록은 `gui/screens.py`.
+  - 화면 사진: `uv run python -m tools.snapshot` (전부) / `uv run python -m tools.snapshot convert-invalid` (일부). `.tmp/screens/`에 기본 크기와 최소 크기로 저장된다. 찍을 화면 상태 목록은 `gui/screens.py`.
 
 # 주의점
 
