@@ -2,6 +2,23 @@
 
 내 PC에서 실행하는 PySide6 데스크톱 프로그램을 Claude Code와 함께 만드는 템플릿입니다. 웹 앱이나 인터넷 배포는 하지 않습니다. 회사 보안에 막힐 수 있어서이며, 자세한 이유는 [docs/decisions/python-desktop-runtime.md](docs/decisions/python-desktop-runtime.md)에 있습니다.
 
+## 프로그램 실행 (BlogtoMD.bat)
+
+블로그 글 링크를 넣으면 전략 문서(MD)로 바꿔 주는 프로그램입니다. 명령어를 칠 필요 없이 파일 하나를 더블클릭하면 됩니다.
+
+**처음 한 번만 준비합니다.**
+
+1. **uv 설치**: [uv 설치 안내](https://docs.astral.sh/uv/)의 Windows 명령을 한 번 실행합니다. 이미 설치했다면 건너뜁니다.
+2. **Gemini API 키 넣기**: [Google AI Studio](https://aistudio.google.com/apikey)에서 무료 키를 만듭니다(결제 수단은 연결하지 않습니다). 이 폴더의 `.env.example`을 복사해 이름을 `.env`로 바꾸고, `GEMINI_API_KEY=` 뒤에 키를 붙여 넣습니다. `.env`는 git에 올라가지 않습니다. 키를 채팅이나 문서에 적지 마세요.
+
+**실행합니다.**
+
+1. 이 폴더의 `BlogtoMD.bat`을 더블클릭합니다. 검은 창이 먼저 뜨고 잠시 뒤 프로그램 창이 열립니다. 첫 실행은 부품 설치 때문에 몇 분 걸릴 수 있고, 인터넷이 연결되어 있어야 합니다.
+2. 링크 칸에 블로그 글 주소를 붙여 넣고 [변환]을 누릅니다.
+3. 원문 옆에서 "확인할 인자"를 모두 처리하면 [MD 완성]이 켜집니다. 문서와 사진은 `output/` 폴더에 저장됩니다.
+
+검은 창은 프로그램이 켜져 있는 동안 열려 있어야 하고, 프로그램 창을 닫으면 같이 닫힙니다. 프로그램이 오류로 끝나면 검은 창에 이유가 남고, 자세한 기록은 `logs/blogtomd.log`에 있습니다. 자주 쓰려면 `BlogtoMD.bat`을 우클릭해 [바로 가기 만들기]로 바탕화면에 두세요.
+
 ## 기술 스택
 
 Python 3.12 · uv · PySide6(Qt) · pytest + pytest-qt · ruff

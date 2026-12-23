@@ -1,0 +1,2 @@
+# 윈도우 실행 파일은 줄바꿈이 CRLF여야 안전하다
+*.bat text eol=crlf
