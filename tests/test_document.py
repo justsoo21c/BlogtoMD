@@ -24,7 +24,7 @@ def _record(**overrides) -> Record:
         _item("투자 대상", "SPY, QQQ", "sure", evidence=[_text("SPY, QQQ에 투자합니다.")]),
         _item("신호·점수 공식", "12×1M + 4×3M", "confirmed", "picture", evidence=[Evidence("figure", "", 2, True)]),
         _item(
-            "매수·매도·비중 규칙",
+            "매수·비중 규칙",
             "4개 이상 100%",
             "edited",
             "ambiguous",
@@ -122,7 +122,7 @@ def test_상태는_검수를_마친_최종_상태이고_확인과_수정에는_A
 
 def test_사장_수정_행에는_AI가_처음_낸_값도_적는다():
     text = render_document(_record())
-    row = next(line for line in text.splitlines() if line.startswith("| 매수·매도·비중 규칙"))
+    row = next(line for line in text.splitlines() if line.startswith("| 매수·비중 규칙"))
     assert "사장 수정 (AI 직후: 애매함, AI 처음 값: 4개만 넘어도)" in row
 
 
@@ -131,7 +131,7 @@ def test_근거는_원문_문장_그림_번호_애매함은_둘_다_적는다():
     assert '"SPY, QQQ에 투자합니다."' in text
     row = next(line for line in text.splitlines() if line.startswith("| 신호·점수 공식"))
     assert row.endswith("| 그림 2 |")
-    ambiguous = next(line for line in text.splitlines() if line.startswith("| 매수·매도·비중 규칙"))
+    ambiguous = next(line for line in text.splitlines() if line.startswith("| 매수·비중 규칙"))
     assert "그림 4" in ambiguous and '"4개만 넘어도 자산 전체를"' in ambiguous
 
 

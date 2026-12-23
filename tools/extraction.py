@@ -16,9 +16,12 @@ from tools.review import Evidence, Item, Performance, Strategy
 CORE_PARAMS = [
     ("target", "투자 대상"),
     ("signal", "신호·점수 공식"),
-    ("weights", "매수·매도·비중 규칙"),
+    ("market_filter", "시장 조건"),
+    ("weights", "매수·비중 규칙"),
+    ("exit_rules", "매도·청산 규칙"),
     ("rebalance_period", "리밸런싱 주기"),
     ("rebalance_timing", "리밸런싱 시점"),
+    ("rebalance_rule", "리밸런싱 조건"),
     ("period", "백테스트 기간"),
     ("costs", "거래 비용·세금"),
     ("dividends", "배당 처리"),
@@ -58,9 +61,12 @@ class PerformanceModel(BaseModel):
 class CoreModel(BaseModel):
     target: ItemModel
     signal: ItemModel
+    market_filter: ItemModel
     weights: ItemModel
+    exit_rules: ItemModel
     rebalance_period: ItemModel
     rebalance_timing: ItemModel
+    rebalance_rule: ItemModel
     period: ItemModel
     costs: ItemModel
     dividends: ItemModel

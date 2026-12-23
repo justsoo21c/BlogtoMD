@@ -93,7 +93,7 @@ def vaa_record() -> Record:
                 "신호·점수 공식", "모멘텀 점수 = 1개월 수익률×12 + 3개월×4 + 6개월×2 + 12개월×1", "picture", _fig(1)
             ),
             "weights": _item(
-                "매수·매도·비중 규칙",
+                "매수·비중 규칙",
                 "하락 ETF 0개 0%, 1개 25%, 2개 50%, 3개 75%, 4개 이상 100%",
                 "ambiguous",
                 _fig(2),
@@ -150,7 +150,7 @@ def gtaa_record() -> Record:
         {
             "target": _item("투자 대상", "SPY, EFA, IEF, DBC, VNQ", "picture", _fig(1)),
             "weights": _item(
-                "매수·매도·비중 규칙", "5개에 20%씩", "sure", _text("다섯 개 ETF에 자산을 20%씩 나눠 담습니다.")
+                "매수·비중 규칙", "5개에 20%씩", "sure", _text("다섯 개 ETF에 자산을 20%씩 나눠 담습니다.")
             ),
             "signal": _item(
                 "신호·점수 공식",
@@ -165,7 +165,7 @@ def gtaa_record() -> Record:
         {
             "target": _item("투자 대상", "후보 ETF 13개 (그림 2의 목록)", "picture", _fig(2)),
             "weights": _item(
-                "매수·매도·비중 규칙",
+                "매수·비중 규칙",
                 "최근 수익률 상위 3개, 각각 이동평균 위일 때만 보유",
                 "ambiguous",
                 _fig(2),

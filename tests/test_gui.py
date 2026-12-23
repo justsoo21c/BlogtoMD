@@ -228,7 +228,7 @@ def test_인자표_행에는_인자_값_상태가_보이고_확인할_인자에�
     row = {item.name: r for r, item in table._items.items()}
     assert table.item(row["투자 대상"], 2).text() == "확실"
     assert table.item(row["신호·점수 공식"], 2).text() == "● 그림에서 읽음"
-    assert table.item(row["매수·매도·비중 규칙"], 2).text() == "● 애매함"
+    assert table.item(row["매수·비중 규칙"], 2).text() == "● 애매함"
     assert table.item(row["백테스트 기간"], 2).text() == "● 확인 필요"
     assert (
         table.item(row["리밸런싱 시점"], 1).text() == "글에 없음"
@@ -258,7 +258,7 @@ def test_행을_고르면_편집_칸에_값_AI_값_근거가_나오고_원문이
 
 def test_애매함은_본문과_그림이_모두_표시된다(app):
     _reviewing(app)
-    app.select("매수·매도·비중 규칙")
+    app.select("매수·비중 규칙")
     html = app.review.source.html
     assert "background-color:#fff176" in html and "#f2c200" in html
     assert app.review.editor.evidence_view.toPlainText().splitlines()[0] == "그림 1"
