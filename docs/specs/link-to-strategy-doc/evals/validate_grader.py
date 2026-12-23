@@ -376,6 +376,31 @@ def main() -> int:
         any(f["kind"] == "omission" and f["item"] == "리밸런싱 주기" for f in r["findings"]),
     )
 
+    # 코드 리뷰 지적: 행 이름만 요구하는 확장 칸이 'absent' 자리표시자 행으로 통과하면 안 된다
+    ext_case = copy.deepcopy(w)
+    ext_case["strategies"][0]["ext"] = {"exit_rules": [["행:매도·청산"]]}
+    record = reference(w)
+    row(record, "매도·청산 규칙").value = "absent"
+    row(record, "매도·청산 규칙").status = "check"
+    r = grader.grade(ext_case, record)
+    good &= check(
+        "값이 'absent'뿐인 행은 확장 칸(행 이름만 요구)을 채우지 못함 -> ext_omission", r["ext_omission"] == 1
+    )
+    record = reference(w)
+    row(record, "매도·청산 규칙").value = "전일 종가에 매도"
+    row(record, "매도·청산 규칙").status = "sure"
+    r = grader.grade(ext_case, record)
+    good &= check("같은 확장 칸을 실제 값이 있는 행이 채우면 통과", r["ext_omission"] == 0)
+    # 결과 줄에는 정답지에 없는 전략 수도 남긴다(pass에는 넣지 않는다)
+    record = reference(w)
+    record.strategies = [*record.strategies, copy.deepcopy(record.strategies[0])]
+    record.strategies[-1].name = "젠포트와 무관한 가짜 전략"
+    r = grader.grade(w, record)
+    good &= check(
+        "정답지에 없는 전략은 extra_strategies로 센다",
+        r["extra_strategies"] == 1 and "extra_strategies" in grader.GRADE_KEYS,
+    )
+
     def woori(rebalance=None, exit_rule=None, blank_holding=False):
         record = reference(w)
         if rebalance is None:
