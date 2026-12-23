@@ -18,7 +18,15 @@ from types import SimpleNamespace
 from tools.extraction import ABSENT_PLACEHOLDERS
 
 CORE_KEYS = ["target", "signal", "weights", "rebalance_period"]
-GRADE_KEYS = ("pass", "omission", "fabricated", "mixing", "ext_omission", "pass_ext")  # 결과 한 줄에 남기는 점수
+GRADE_KEYS = (  # 결과 한 줄에 남기는 점수. extra_strategies(정답지에 없는 전략 수)는 pass에는 넣지 않고 눈으로 보려고만 남긴다
+    "pass",
+    "omission",
+    "fabricated",
+    "mixing",
+    "ext_omission",
+    "pass_ext",
+    "extra_strategies",
+)
 # 같은 정보를 어느 칸에 적어도 되는 칸들. 시장 조건(카나리아 등)과 매도 규칙은 신호·비중 규칙에서 갈라져 나온 칸이다.
 POOLED = ["target", "signal", "weights", "market_filter", "exit_rules"]
 CORE_NAMES = {
@@ -245,6 +253,7 @@ def _in_one_row(groups: list[list[str]], params) -> bool:
     return any(
         item.status != "absent"
         and item.value.strip()
+        and item.value.strip().casefold() not in ABSENT_PLACEHOLDERS
         and all(any(_token_in_row(item, token) for token in group) for group in groups)
         for item in params
     )
@@ -329,6 +338,7 @@ def grade(case: dict, record) -> dict:
                 stand_in = key.get("fallback", {}).get(core)  # 정답지가 그 글에만 켠다(예: 단타의 보유 기간)
                 if not (
                     stand_in
+                    and groups
                     and has_value(stand_in)
                     and all(any(has_token(by_name[CORE_NAMES[stand_in]].value, t) for t in g) for g in groups)
                 ):
