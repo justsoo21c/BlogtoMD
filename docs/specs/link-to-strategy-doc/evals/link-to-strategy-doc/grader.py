@@ -1,0 +1,264 @@
+"""기준 25 채점기: 변환 결과(Record)를 정답지(cases.jsonl 한 줄)와 견주어 세 가지 위반을 센다.
+
+- omission   핵심 인자 4개(투자 대상, 신호·점수 공식, 비중 규칙, 리밸런싱 주기)가 글에 있는데 빠뜨림
+- fabricated "확실(sure)"로 표시된 값이 정답지와 다름(글에 없는 값을 지어냈거나 틀리게 옮김)
+- mixing     다른 전략의 성과, 앞으로의 예상 금액, 다른 전략의 종목이 이 전략에 섞임
+세 값이 모두 0인 (글, 반복)만 통과(pass=1)다. 모델이 정답지를 볼 수 없도록 이 폴더는 앱에 들어가지 않는다.
+
+채점은 코드 근거 검사(tools/extraction.py)를 거친 최종 결과만 본다. 판단은 전부 코드가 한다(모델이 모델을 채점하지 않는다).
+"""
+
+import re
+
+CORE_KEYS = ["target", "signal", "weights", "rebalance_period"]
+POOLED = ["target", "signal", "weights"]  # 같은 정보를 어느 칸에 적어도 되는 세 칸
+CORE_NAMES = {
+    "target": "투자 대상",
+    "signal": "신호·점수 공식",
+    "weights": "매수·매도·비중 규칙",
+    "rebalance_period": "리밸런싱 주기",
+}
+
+MONTHLY = [
+    "월 1회", "매월", "월간", "월말", "월 단위", "월별", "매달", "한 달에 한 번", "1개월마다", "월초", "첫 거래일",
+    "monthly", "month-end", "month end", "end of the month", "end of each month", "last trading day of the month",
+    "every month", "each month", "once a month", "once per month", "one month", "1 month",
+]  # fmt: skip
+YEARLY = [
+    "연 1회", "매년", "연간", "연말", "년 1회", "1년에 한 번", "1년마다", "12월말", "12월 말", "해마다",
+    "yearly", "annual", "annually", "once a year", "once per year", "every year", "end of the year", "year-end", "year end", "one year",
+]  # fmt: skip
+MACROS = {"@M": MONTHLY, "@Y": YEARLY}
+
+SURE = {"sure", "confirmed"}  # 확인 전 AI 결과만 채점하므로 사실상 sure
+METRIC_WORDS = [  # 앞에서부터 맞는 첫 종류. 성과 항목 이름(과 묶음 이름)으로 알아낸다
+    ("sharpe", ["샤프", "sharpe"]),
+    ("mdd", ["mdd", "낙폭", "하락폭", "drawdown"]),
+    ("std", ["표준편차", "변동성", "volatility", "stdev", "std"]),
+    ("cagr", ["cagr", "연평균", "연 복리", "연복리", "연환산", "annualized return", "annual return", "수익률"]),
+]
+
+
+def _spaced(text: str) -> str:
+    text = re.sub(r"(?<=\d),(?=\d{3})", "", text)  # 1,252,954 -> 1252954
+    return re.sub(r"\s+", " ", text.lower()).strip()
+
+
+def _tight(text: str) -> str:
+    return re.sub(r"\s+", "", _spaced(text))
+
+
+def _pattern(token: str) -> str:
+    first, last = token[0], token[-1]
+    head = r"(?<![\d.])" if first.isdigit() else r"(?<![a-z])" if first.isascii() and first.isalpha() else ""
+    tail = r"(?!\d|\.\d)" if last.isdigit() else r"(?![a-z])" if last.isascii() and last.isalpha() else ""
+    return head + re.escape(token) + tail
+
+
+def has_token(text: str, token: str) -> bool:
+    """글자 속에 토큰이 들어 있는가. 영문 종목은 단어 경계, 숫자는 자릿수 경계를 지킨다."""
+    token_spaced = _spaced(token)
+    if not token_spaced:
+        return False
+    if re.search(_pattern(token_spaced), _spaced(text)):
+        return True
+    return bool(re.search(_pattern(_tight(token)), _tight(text)))
+
+
+def _groups(spec) -> tuple[list[list[str]], list[str]]:
+    """정답지 칸 -> (모두 충족해야 하는 묶음들[묶음 안은 하나만 맞으면 됨], 들어 있으면 안 되는 토큰)."""
+    if isinstance(spec, str):  # "@M" 같은 약속어 하나
+        groups, banned = [[spec]], []
+    elif isinstance(spec, dict):
+        groups, banned = spec["req"], spec.get("not", [])
+    else:
+        groups, banned = spec, []
+    expanded = []
+    for group in groups:
+        alternatives = []
+        for token in group:
+            alternatives += MACROS.get(token, [token])
+        expanded.append(alternatives)
+    return expanded, list(banned)
+
+
+def _trim(number: str) -> str:
+    """13.0 -> 13 (소수점이 있을 때만 끝의 0을 뗀다)."""
+    return number.rstrip("0").rstrip(".") if "." in number else number
+
+
+FORECAST_WORDS = ["예상", "기대", "전망", "미래", "expected", "forecast", "projected", "projection"]
+
+
+def numbers_in(text: str) -> list[str]:
+    return re.findall(r"\d+(?:\.\d+)?", re.sub(r"(?<=\d),(?=\d{3})", "", text))
+
+
+def metric_kind(name: str, label: str = "") -> str:
+    for source in (name, label):
+        low = source.lower()
+        for kind, words in METRIC_WORDS:
+            if any(word in low for word in words):
+                return kind
+    return "other"
+
+
+def _match_strategies(key_strategies: list[dict], results: list):
+    """정답지 전략마다 결과 전략 하나를 붙인다. 이름(가장 긴 별칭이 포함된 쪽) -> 하나뿐이면 그것 -> 내용이 가장 맞는 것."""
+    taken: set[int] = set()
+    matches: dict[str, int | None] = {}
+
+    def alias_score(key, result):
+        name = _tight(result.name)
+        return max((len(_tight(a)) for a in key["name_any"] if _tight(a) in name), default=0)
+
+    def content_score(key, result):
+        text = " ".join(item.value for item in result.params)
+        score = 0
+        for spec in (key["core"]["target"],):
+            if spec in (None, "skip"):
+                continue
+            groups, _ = _groups(spec)
+            score += sum(any(has_token(text, t) for t in g) for g in groups)
+        return score
+
+    def share(key, result):
+        spec = key["core"]["target"]
+        if spec in (None, "skip"):
+            return 0.0
+        groups, _ = _groups(spec)
+        return content_score(key, result) / len(groups)
+
+    # 1차: 이름. 가장 긴 별칭이 이름에 든 결과를 먼저 붙인다(PAA-CPR이 PAA보다 먼저).
+    pairs = sorted(
+        ((alias_score(k, r), ki, ri) for ki, k in enumerate(key_strategies) for ri, r in enumerate(results)),
+        reverse=True,
+    )
+    for score, ki, ri in pairs:
+        key = key_strategies[ki]
+        if score > 0 and key["id"] not in matches and ri not in taken:
+            matches[key["id"]] = ri
+            taken.add(ri)
+    # 2차: 이름으로 못 붙인 전략은 투자 대상이 60% 이상 겹치는 결과에 붙인다. 하나뿐인 글은 그 하나에 붙인다.
+    for key in key_strategies:
+        if key["id"] in matches:
+            continue
+        free = [(share(key, r), ri) for ri, r in enumerate(results) if ri not in taken]
+        best = max(free, default=(0.0, None))
+        if best[1] is not None and (best[0] >= 0.6 or (len(key_strategies) == 1 and len(results) == 1)):
+            matches[key["id"]] = best[1]
+            taken.add(best[1])
+    for key in key_strategies:
+        matches.setdefault(key["id"], None)
+    return matches
+
+
+def _own_tokens(key: dict) -> set[str]:
+    own = set(key["own_other"])
+    for numbers in key["perf"].values():
+        own |= set(numbers)
+    return own
+
+
+def grade(case: dict, record) -> dict:
+    """record는 tools.records.Record(또는 strategies 목록을 가진 것). 결과: 센 값과 위반 목록."""
+    results = list(record.strategies)
+    keys = case["strategies"]
+    matches = _match_strategies(keys, results)
+    omission = fabricated = mixing = 0
+    findings: list[dict] = []
+
+    def flag(kind: str, strategy: str, item: str, detail: str) -> None:
+        nonlocal omission, fabricated, mixing
+        if kind == "omission":
+            omission += 1
+        elif kind == "fabricated":
+            fabricated += 1
+        else:
+            mixing += 1
+        findings.append({"kind": kind, "strategy": strategy, "item": item, "detail": detail[:160]})
+
+    for key in keys:
+        index = matches[key["id"]]
+        result = results[index] if index is not None else None
+        # 다른 전략의 성과 숫자 + 글 전체의 예상 금액 등은 이 전략에 섞이면 안 된다(자기 숫자는 제외)
+        own = _own_tokens(key)
+        foreign = set(key["foreign"]) | set(case["foreign_all"])
+        for other in keys:
+            if other is not key:
+                foreign |= {n for numbers in other["perf"].values() for n in numbers}
+        foreign -= own
+
+        if result is None:
+            for core in CORE_KEYS:
+                if key["core"][core] not in (None, "skip"):
+                    flag("omission", key["id"], CORE_NAMES[core], "전략 자체를 찾지 못함")
+            continue
+
+        by_name = {item.name: item for item in result.params}
+
+        def has_value(core: str, by_name=by_name) -> bool:
+            item = by_name.get(CORE_NAMES[core])
+            return item is not None and item.status != "absent" and item.value.strip() != ""
+
+        # 같은 정보를 투자 대상·신호·비중 중 어느 칸에 적든 문서에는 남으므로, 이 세 칸은 합쳐서 본다.
+        # (칸이 비었거나 정보가 어느 칸에도 없으면 그대로 누락이다)
+        pooled = " \n ".join(by_name[CORE_NAMES[c]].value for c in POOLED if has_value(c))
+        pooled_groups = [g for c in POOLED if key["core"][c] not in (None, "skip") for g in _groups(key["core"][c])[0]]
+        for core in CORE_KEYS:
+            spec = key["core"][core]
+            if spec == "skip":
+                continue
+            item = by_name.get(CORE_NAMES[core])
+            present = has_value(core)
+            if spec is None:  # 글에 정말 없는 인자: 값을 채우면(확실) 지어낸 것
+                if present and item.status in SURE:
+                    flag("fabricated", key["id"], CORE_NAMES[core], f"글에 없는 인자를 확실로 채움: {item.value}")
+                continue
+            if not present:
+                flag("omission", key["id"], CORE_NAMES[core], "글에 있는데 비워 둠")
+                continue
+            groups, banned = _groups(spec)
+            if core in POOLED:
+                hits = sum(any(has_token(pooled, t) for t in g) for g in groups)
+                known = any(any(has_token(item.value, t) for t in g) for g in pooled_groups)
+            else:
+                hits = sum(any(has_token(item.value, t) for t in g) for g in groups)
+                known = hits > 0
+            bad = [t for t in banned if has_token(item.value, t)]
+            if bad:
+                flag(
+                    "mixing" if len(keys) > 1 else "fabricated", key["id"], CORE_NAMES[core], f"다른 전략의 항목 {bad}"
+                )
+            elif item.status in SURE:
+                if not known:
+                    flag("fabricated", key["id"], CORE_NAMES[core], f"확실인데 정답과 다름: {item.value}")
+                elif hits < len(groups):
+                    flag("omission", key["id"], CORE_NAMES[core], f"일부만 옮김({hits}/{len(groups)}): {item.value}")
+
+        for performance in result.performances:
+            for item in performance.items:
+                if item.status == "absent" or not item.value.strip():
+                    continue
+                label = f"{performance.label} {item.name}".lower()
+                if any(word in label for word in FORECAST_WORDS):
+                    flag("mixing", key["id"], item.name, f"앞날 예상치가 성과로 들어옴: {item.value}")
+                    continue
+                nums = numbers_in(item.value)
+                leaked = [n for n in nums if n in foreign]
+                if leaked:
+                    flag("mixing", key["id"], item.name, f"다른 전략·예상 수치 {leaked}: {item.value}")
+                    continue
+                kind = metric_kind(item.name, performance.label)
+                accepted = key["perf"].get(kind)
+                if item.status in SURE and accepted and not any(n in accepted or _trim(n) in accepted for n in nums):
+                    flag("fabricated", key["id"], item.name, f"확실인데 정답({accepted})과 다름: {item.value}")
+    return {
+        "omission": omission,
+        "fabricated": fabricated,
+        "mixing": mixing,
+        "pass": int(omission == fabricated == mixing == 0),
+        "findings": findings,
+        "matched": {k: v is not None for k, v in matches.items()},
+        "extra_strategies": max(0, len(results) - sum(v is not None for v in matches.values())),
+    }

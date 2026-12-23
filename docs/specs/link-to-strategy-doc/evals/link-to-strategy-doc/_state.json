@@ -1,0 +1,113 @@
+{
+ "criterion": "docs/specs/link-to-strategy-doc/spec.md 기준 25: 채점 글마다 변환 3회, 핵심 인자 누락 0·'확실' 지어냄 0·섞임 0",
+ "metrics": {
+  "headline": "pass",
+  "others": [
+   "omission",
+   "fabricated",
+   "mixing"
+  ]
+ },
+ "target": "채점용(test) 12편 x 3회 모두 pass=1 (36/36). 기준을 낮추지 않는다.",
+ "train": [
+  "kimwh-vaa-balanced",
+  "kimwh-paa",
+  "psystat-jewish",
+  "allocatesmartly-vaa",
+  "allocatesmartly-baa",
+  "allocatesmartly-agg-gtaa",
+  "allocatesmartly-gpm",
+  "wisecode-baa-code"
+ ],
+ "test": [
+  "kimwh-vaa-aggressive",
+  "kimwh-dual-momentum",
+  "kimwh-gtaa",
+  "amor-laa-paa-vaa",
+  "zacra-gtaa5-bot",
+  "zacra-adm-bot",
+  "lancs-strategy-comparison",
+  "psystat-60-40",
+  "psystat-permanent",
+  "allocatesmartly-paa",
+  "allocatesmartly-meb-faber",
+  "quantpedia-momentum"
+ ],
+ "access": {
+  "choice": "Gemini API 키로 실제 경로 그대로 (사장 선택)",
+  "key": "무료 등급, 결제 연결 없음(사장 확인)",
+  "runner": "Pipeline.convert -> LazyGemini -> GeminiExtractor, 글은 .tmp/eval_cache 캐시"
+ },
+ "approved_spend": "무료 키. 기준선 48회 + 튜닝용 추가 4편 x 3회 = 12회 승인(2026-12-23). 튜닝 라운드·게이트는 따로 알린다.",
+ "reps_approved": 3,
+ "approval": "사장 승인(기준선 측정)",
+ "pilot": {
+  "cases": [
+   "kimwh-vaa-balanced",
+   "psystat-jewish",
+   "allocatesmartly-vaa"
+  ],
+  "reps": 1,
+  "passed": 3,
+  "note": "첫 시도에서 allocatesmartly-vaa가 503(서버 혼잡)으로 errors.jsonl에 기록, 다시 돌려 채움. 채점기 약속어(@M/@Y) 오류를 찾아 고친 뒤 traces로 다시 채점(AI 재호출 없음)."
+ },
+ "baseline": {
+  "rows": 48,
+  "train": "12/12",
+  "test": "31/36",
+  "tokens": 737174,
+  "failures": {
+   "lancs-strategy-comparison x3": "ADM(규칙 없이 티커만 적힌 전략)을 아예 추출하지 않음",
+   "allocatesmartly-paa x2": "PAA-CPR의 방어 자산(IEF/현금)을 투자 대상에서 빠뜨림"
+  },
+  "grader_revision": "사장 승인으로 채점기·정답지 수정(세 칸 합쳐 보기, 표기 추가, zacra 이름 표기, lancs 핵심 인자 요구 축소). 수정 전 21/46 -> 수정 후 43/48. AI 재호출 없이 traces로 재채점."
+ },
+ "status": "종료: 목표 미달로 기준 25 미완료. v3 유지.",
+ "revision_2026-12-22": "사장 승인: (1) 튜닝용에 변형 전략 글 4편 추가(채점용 12편은 그대로). (2) lancs의 ADM은 규칙이 없으므로 핵심 인자를 요구하지 않음. 수정 후 기준선 재채점 46/48(튜닝 12/12, 채점 34/36). 남은 실패는 allocatesmartly-paa x2(PAA-CPR 방어 자산).",
+ "rounds": {
+  "baseline": {
+   "train": "21/24",
+   "test": "34/36 (ADM 정답지 수정 후)"
+  },
+  "v1": {
+   "change": "규칙이 일부만 있어도 이름 붙은 변형 전략은 각각 전략으로 만든다",
+   "train": "21/24",
+   "note": "wisecode g12 누락 0/3->3/3, 합계는 변화 없음"
+  },
+  "v2": {
+   "change": "투자 대상에 방어·보호·카나리아 자산 포함, 다른 전략 전용 종목 제외",
+   "train": "21/24",
+   "test_gate": "34/36 (lancs 정답지 보정 후)"
+  },
+  "v3": {
+   "change": "보호 자산이 'A 또는 현금'이면 둘 다 투자 대상에",
+   "train": "22/24",
+   "test_gate": "35/36"
+  },
+  "v4": {
+   "change": "config.ini thinking_level medium -> high",
+   "train": "24/24",
+   "test_gate": "30/36",
+   "decision": "되돌림. 채점용 psystat-60-40 3/3이 SPY 90%·IEF 10%로 잘못 읽힘(글은 60/40). 튜닝용만 오르고 채점용이 내려가 train 과적합 판정, v3로 복귀."
+  }
+ },
+ "gate_v3": {
+  "test": "34/36",
+  "test_if_lancs_std_fixed": "35/36",
+  "remaining_real_failure": "allocatesmartly-paa rep3: PAA-CPR 비중 규칙에서 '6개 선택'이 빠짐",
+  "key_bugs_found": [
+   "GPM 9.1(최고 월 수익) 자기 숫자 누락: 튜닝용, 이미 수정",
+   "lancs 4개 전략의 변동성(10.7/10.4/14.9/9.1) 누락: 채점용, 사장 승인 대기"
+  ]
+ },
+ "revision_2026-12-23": "사장 승인: lancs 4개 전략의 변동성(10.7/10.4/14.9/9.1)을 정답지에 추가. GPM 자기 숫자(9.1) 보정은 사후 보고. 재채점으로 v2·v3 점수 갱신.",
+ "final": {
+  "variant": "v3 (thinking_level=medium)",
+  "train": "22/24",
+  "test": "35/36",
+  "target": "36/36 미달",
+  "remaining_failure": "allocatesmartly-paa rep3: PAA-CPR 비중 규칙에서 '6개 선택'이 빠짐",
+  "criterion": "기준 25 미완료(최고 35/36). 졸업(regression) 없음.",
+  "tokens_note": "v4 게이트 포함 누적 약 3.4M 토큰, 무료 키"
+ }
+}
