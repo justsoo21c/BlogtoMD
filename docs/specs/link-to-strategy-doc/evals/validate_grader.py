@@ -145,6 +145,111 @@ def main() -> int:
     good &= check("조각이 여러 행에 흩어져 있으면 한 행 규칙 위반 -> ext_omission", r["ext_omission"] == 1)
     r = damaged(lambda rec: rec.strategies.pop(1), w, wref)
     good &= check("외국인 변형 전략을 통째로 빠뜨림 -> omission", r["omission"] == 1 and r["pass"] == 0)
+    r = damaged(
+        lambda rec: (
+            rec.strategies[0].params.append(item("매도·청산 규칙", "다음 날 전일종가 +0.00% 지정가"))
+            or setattr(row(rec, "확장 exit_rules"), "status", "absent")
+        ),
+        w,
+        wref,
+    )
+    good &= check("행 이름의 '매도'도 인정 -> 확장 누락 없음", r["ext_omission"] == 0)
+
+    def blank(rec, name):
+        row(rec, name).status = "absent"
+        row(rec, name).value = ""
+
+    r = damaged(
+        lambda rec: (
+            blank(rec, "확장 holding")
+            or blank(rec, "리밸런싱 주기")
+            or rec.strategies[0].params.append(item("백테스트 기간", "2021년 1월 1일 ~ 2023년 6월 30일"))
+        ),
+        w,
+        wref,
+    )
+    good &= check(
+        "날짜 속 '1일'은 보유 기간으로 치지 않음 -> ext_omission(holding)",
+        any(f["item"] == "holding" and f["kind"] == "ext_omission" for f in r["findings"]),
+    )
+    r = damaged(
+        lambda rec: (
+            blank(rec, "리밸런싱 주기")
+            or rec.strategies[0].params.append(item("매도·청산 규칙", "1일 보유 후 전일종가 +0.0% 매도"))
+        ),
+        w,
+        wref,
+    )
+    good &= check("보유 1일을 매도 규칙에만 적어도 리밸런싱 주기 누락이 아님", r["omission"] == 0)
+
+    r = damaged(
+        lambda rec: (
+            blank(rec, "확장 holding")
+            or blank(rec, "리밸런싱 주기")
+            or rec.strategies[0].params.append(item("매수 가격기준", "익일 전일종가 -1.5% 지정가 매수"))
+        ),
+        w,
+        wref,
+    )
+    good &= check(
+        "매수 규칙의 '익일'만으로는 보유 기간이 아님 -> ext_omission(holding)",
+        any(f["item"] == "holding" and f["kind"] == "ext_omission" for f in r["findings"]),
+    )
+    r = damaged(
+        lambda rec: setattr(row(rec, "확장 market_filter"), "value", "코스닥 지수가 10일 이동평균 위일 때만 매수"),
+        w,
+        wref,
+    )
+    good &= check("시장 조건을 10일선 하나로 줄여 적음 -> ext_omission", r["ext_omission"] == 1)
+
+    def renamed(rec):
+        rec.strategies[0].name = "젠포트 수급 단타전략"
+        rec.strategies[1].name = "변형 전략"
+
+    r = damaged(renamed, w, wref)
+    good &= check(
+        "전략 이름에 기관·외국인이 없어도 신호 내용으로 짝지음", all(r["matched"].values()) and r["pass"] == 1
+    )
+
+    v = next(c for c in CASES if c["id"] == "allocatesmartly-vaa")
+    r = damaged(
+        lambda rec: (
+            blank(rec, "리밸런싱 주기")
+            or rec.strategies[0].params.append(item("매도·청산 규칙", "Sell when the 1 month return turns negative"))
+        ),
+        v,
+        ref[v["id"]],
+    )
+    good &= check("대신 인정 규칙은 정답지가 켠 글에만 -> 다른 글은 리밸런싱 주기 누락", r["omission"] == 1)
+    g = next(c for c in CASES if c["id"] == "allocatesmartly-agg-gtaa")
+    r = damaged(
+        lambda rec: rec.strategies[1].params.append(item("매도·청산 규칙", "3개월 수익률이 음수면 매도")),
+        g,
+        ref[g["id"]],
+    )
+    good &= check("매도 규칙의 '3개월'을 다른 전략의 '3개'로 오인하지 않음", r["mixing"] == 0)
+
+    b = next(c for c in CASES if c["id"] == "allocatesmartly-baa")
+    r = damaged(
+        lambda rec: (
+            blank(rec, "확장 costs")
+            or setattr(row(rec, "거래 비용·세금"), "value", "글에 없음")
+            or setattr(row(rec, "거래 비용·세금"), "status", "check")
+        ),
+        b,
+        ref[b["id"]],
+    )
+    good &= check("행 이름('거래 비용')만으로는 확장 칸을 통과하지 않음 -> ext_omission", r["ext_omission"] == 1)
+    p = next(c for c in CASES if c["id"] == "psystat-60-40")
+    r = damaged(
+        lambda rec: rec.strategies[0].params.append(item("시장 조건", "SPY가 200일 이동평균 위에서만 보유")),
+        p,
+        ref[p["id"]],
+    )
+    good &= check("신호 없는 글의 시장 조건을 확실로 지어냄 -> fabricated", r["fabricated"] == 1)
+
+    r = damaged(lambda rec: rec.strategies[0].params.append(item("시장 조건", "SPY EEM EFA AGG, IWM")), b, ref[b["id"]])
+    good &= check("시장 조건 칸에 다른 전략 전용 종목이 섞임 -> mixing", r["mixing"] == 1 and r["pass"] == 0)
 
     c2 = next(c for c in CASES if c["id"] == "psystat-60-40")
     record = reference(c2)

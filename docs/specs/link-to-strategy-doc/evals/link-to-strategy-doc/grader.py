@@ -17,13 +17,17 @@ from types import SimpleNamespace
 
 CORE_KEYS = ["target", "signal", "weights", "rebalance_period"]
 GRADE_KEYS = ("pass", "omission", "fabricated", "mixing", "ext_omission", "pass_ext")  # 결과 한 줄에 남기는 점수
-POOLED = ["target", "signal", "weights"]  # 같은 정보를 어느 칸에 적어도 되는 세 칸
+# 같은 정보를 어느 칸에 적어도 되는 칸들. 시장 조건(카나리아 등)과 매도 규칙은 신호·비중 규칙에서 갈라져 나온 칸이다.
+POOLED = ["target", "signal", "weights", "market_filter", "exit_rules"]
 CORE_NAMES = {
     "target": "투자 대상",
     "signal": "신호·점수 공식",
-    "weights": "매수·매도·비중 규칙",
+    "market_filter": "시장 조건",
+    "weights": "매수·비중 규칙",
+    "exit_rules": "매도·청산 규칙",
     "rebalance_period": "리밸런싱 주기",
 }
+OLD_NAMES = {"매수·매도·비중 규칙": "매수·비중 규칙"}  # 이전 변형(v3 등)의 결과를 다시 채점할 때
 
 MONTHLY = [
     "월 1회", "매월", "월간", "월말", "월 단위", "월별", "매달", "한 달에 한 번", "1개월마다", "월초", "첫 거래일",
@@ -118,19 +122,25 @@ def _match_strategies(key_strategies: list[dict], results: list):
         name = _tight(result.name)
         return max((len(_tight(a)) for a in key["name_any"] if _tight(a) in name), default=0)
 
+    def match_spec(key):
+        """내용으로 짝지을 때 쓰는 정답: 투자 대상, 정답지에 투자 대상이 없으면 신호."""
+        for core in ("target", "signal"):
+            spec = key["core"].get(core)
+            if spec not in (None, "skip"):
+                return spec
+        return None
+
     def content_score(key, result):
+        spec = match_spec(key)
+        if spec is None:
+            return 0
         text = " ".join(item.value for item in result.params)
-        score = 0
-        for spec in (key["core"]["target"],):
-            if spec in (None, "skip"):
-                continue
-            groups, _ = _groups(spec)
-            score += sum(any(has_token(text, t) for t in g) for g in groups)
-        return score
+        groups, _ = _groups(spec)
+        return sum(any(has_token(text, t) for t in g) for g in groups)
 
     def share(key, result):
-        spec = key["core"]["target"]
-        if spec in (None, "skip"):
+        spec = match_spec(key)
+        if spec is None:
             return 0.0
         groups, _ = _groups(spec)
         return content_score(key, result) / len(groups)
@@ -166,12 +176,21 @@ def _own_tokens(key: dict) -> set[str]:
     return own
 
 
+ROW_NAME = "행:"  # 정답지 토큰이 이것으로 시작하면 값이 아니라 행 이름에서 찾는다(예: "행:매도·청산")
+
+
+def _token_in_row(item, token: str) -> bool:
+    if token.startswith(ROW_NAME):
+        return token[len(ROW_NAME) :] in getattr(item, "name", "")
+    return has_token(item.value, token)
+
+
 def _in_one_row(groups: list[list[str]], params) -> bool:
-    """값이 있는 행 하나가 모든 묶음을 충족하는가(묶음 안은 하나만 맞으면 됨)."""
+    """값이 있는 행 하나가 모든 묶음을 충족하는가(묶음 안은 하나만 맞으면 됨). 행 이름은 '행:' 토큰으로만 본다."""
     return any(
         item.status != "absent"
         and item.value.strip()
-        and all(any(has_token(item.value, token) for token in group) for group in groups)
+        and all(any(_token_in_row(item, token) for token in group) for group in groups)
         for item in params
     )
 
@@ -224,16 +243,18 @@ def grade(case: dict, record) -> dict:
             if not _in_one_row(groups, rows):
                 flag("ext_omission", key["id"], field, f"한 행 안에 {groups}가 모두 들어 있지 않음")
 
-        by_name = {item.name: item for item in result.params}
+        by_name = {OLD_NAMES.get(item.name, item.name): item for item in result.params}
 
         def has_value(core: str, by_name=by_name) -> bool:
             item = by_name.get(CORE_NAMES[core])
             return item is not None and item.status != "absent" and item.value.strip() != ""
 
-        # 같은 정보를 투자 대상·신호·비중 중 어느 칸에 적든 문서에는 남으므로, 이 세 칸은 합쳐서 본다.
+        # 같은 정보를 투자 대상·신호·시장 조건·비중·매도 규칙 중 어느 칸에 적든 문서에는 남으므로, 이 칸들은 합쳐서 본다.
         # (칸이 비었거나 정보가 어느 칸에도 없으면 그대로 누락이다)
         pooled = " \n ".join(by_name[CORE_NAMES[c]].value for c in POOLED if has_value(c))
-        pooled_groups = [g for c in POOLED if key["core"][c] not in (None, "skip") for g in _groups(key["core"][c])[0]]
+        pooled_groups = [
+            g for c in POOLED if key["core"].get(c, "skip") not in (None, "skip") for g in _groups(key["core"][c])[0]
+        ]
         for core in CORE_KEYS:
             spec = key["core"][core]
             if spec == "skip":
@@ -244,10 +265,17 @@ def grade(case: dict, record) -> dict:
                 if present and item.status in SURE:
                     flag("fabricated", key["id"], CORE_NAMES[core], f"글에 없는 인자를 확실로 채움: {item.value}")
                 continue
-            if not present:
-                flag("omission", key["id"], CORE_NAMES[core], "글에 있는데 비워 둠")
-                continue
             groups, banned = _groups(spec)
+            if not present:
+                # 보유 기간처럼 같은 값을 매도 규칙 칸에 적은 경우는 빠진 것이 아니다
+                stand_in = key.get("fallback", {}).get(core)  # 정답지가 그 글에만 켠다(예: 단타의 보유 기간)
+                if not (
+                    stand_in
+                    and has_value(stand_in)
+                    and all(any(has_token(by_name[CORE_NAMES[stand_in]].value, t) for t in g) for g in groups)
+                ):
+                    flag("omission", key["id"], CORE_NAMES[core], "글에 있는데 비워 둠")
+                continue
             if core in POOLED:
                 hits = sum(any(has_token(pooled, t) for t in g) for g in groups)
                 known = any(any(has_token(item.value, t) for t in g) for g in pooled_groups)
@@ -264,6 +292,22 @@ def grade(case: dict, record) -> dict:
                     flag("fabricated", key["id"], CORE_NAMES[core], f"확실인데 정답과 다름: {item.value}")
                 elif hits < len(groups):
                     flag("omission", key["id"], CORE_NAMES[core], f"일부만 옮김({hits}/{len(groups)}): {item.value}")
+
+        # 정답지에 따로 없는 합침 칸(시장 조건·매도 규칙)에도 다른 전략 전용 종목이 섞이면 안 된다.
+        # 비중 규칙의 금지 낱말('3개' 등)은 '3개월' 같은 기간과 겹치므로 투자 대상의 금지 종목만 쓴다.
+        target_spec = key["core"].get("target", "skip")
+        banned_all = set(_groups(target_spec)[1]) if target_spec not in (None, "skip") else set()
+        for extra in (c for c in POOLED if c not in CORE_KEYS and has_value(c)):
+            item = by_name[CORE_NAMES[extra]]
+            if key["core"].get(extra, "skip") is None:  # 정답지가 '글에 없음'이라 한 칸을 확실로 채우면 지어낸 것
+                if item.status in SURE:
+                    flag("fabricated", key["id"], CORE_NAMES[extra], f"글에 없는 인자를 확실로 채움: {item.value}")
+                continue
+            bad = sorted(t for t in banned_all if has_token(item.value, t))
+            if bad:
+                flag(
+                    "mixing" if len(keys) > 1 else "fabricated", key["id"], CORE_NAMES[extra], f"다른 전략의 항목 {bad}"
+                )
 
         for performance in result.performances:
             for item in performance.items:
