@@ -45,6 +45,7 @@
 
 - 평가 폴더: `docs/specs/link-to-strategy-doc/evals/` (실행기 `runner.py`, 채점기·정답지·사례는 `link-to-strategy-doc/`). 정답지는 `.tmp/build_cases.py`가 아니라 `cases.jsonl`이 기준이다.
 - 지금은 기준 25(변환 3회 × 채점용 12편, 누락·지어냄·섞임 0)를 재는 열린 평가다. 마지막 점수는 35/36이고 `_state.json`에 기록돼 있다. 목표(36/36)에 닿기 전에는 `regression/`으로 졸업시키지 않는다.
+- 기준 26(확장 누락)은 기준 25와 따로 센다. 정답지 전략의 `ext`에 적힌 인자(시장 조건·매도 규칙·기간·비교 기준 등)가 결과의 한 행 안에 모두 있어야 하고, 결과 줄에는 `ext_omission`·`pass_ext`로 남는다. `pass`(기준 25)에는 들어가지 않는다.
 - 실행: `PYTHONUTF8=1 PYTHONPATH=. uv run python docs/specs/link-to-strategy-doc/evals/runner.py <변형 이름> --split tune|graded --reps 3` (진짜 Gemini 호출, 무료 키). 이미 점수가 있는 시도는 다시 돌지 않는다.
 - 채점기를 고친 뒤에는 AI를 부르지 않고 `regrade.py <변형 이름>`으로 저장된 답을 다시 채점하고, `validate_grader.py`로 채점기를 검증한다.
 - 변형 폴더(`baseline/`, `v1/`…)와 글 캐시에는 블로그 본문이 들어 있어 올리지 않는다(저작권). 정답지에는 티커·숫자만 적는다.

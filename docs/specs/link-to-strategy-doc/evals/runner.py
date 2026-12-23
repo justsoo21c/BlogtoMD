@@ -126,7 +126,7 @@ def _row(case, rep, outcome, model, usage, started, status) -> dict:
         "prompt_id": case["id"],
         "rep": rep,
         "tags": case["tags"] + [case["split"]],
-        "grade": {k: outcome[k] for k in ("pass", "omission", "fabricated", "mixing")},
+        "grade": {k: outcome[k] for k in grader.GRADE_KEYS},
         "findings": outcome["findings"],
         "status": status,
         "model": model,

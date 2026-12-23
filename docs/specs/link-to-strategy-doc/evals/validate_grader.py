@@ -40,6 +40,9 @@ def reference(case) -> SimpleNamespace:
                 continue
             groups, _ = grader._groups(spec)
             params.append(item(core_name, ", ".join(g[0] for g in groups)))
+        for field, spec in key.get("ext", {}).items():
+            groups, _ = grader._groups(spec)
+            params.append(item(f"확장 {field}", " ".join(g[0] for g in groups)))
         metrics = [item(PERF_NAMES[k], f"{v[0]}%") for k, v in key["perf"].items()]
         name = key["name_any"][0] if key["name_any"] else key["id"]
         strategies.append(Strategy(name, params, [Performance("블로그 주장 성과", "", "블로그 본문", metrics)]))
@@ -87,19 +90,19 @@ def main() -> int:
     c = next(c for c in CASES if c["id"] == "kimwh-dual-momentum")
     base = ref[c["id"]]
 
-    def damaged(edit):
-        record = copy.deepcopy(base)
+    def damaged(edit, case=None, record=None):
+        record = copy.deepcopy(record or base)
         edit(record)
-        return grader.grade(c, record)
+        return grader.grade(case or c, record)
+
+    def row(rec, name, strategy=0):
+        return next(i for i in rec.strategies[strategy].params if i.name == name)
 
     r = damaged(
-        lambda rec: (
-            setattr(rec.strategies[0].params[0], "status", "absent")
-            or setattr(rec.strategies[0].params[0], "value", "")
-        )
+        lambda rec: setattr(row(rec, "투자 대상"), "status", "absent") or setattr(row(rec, "투자 대상"), "value", "")
     )
     good &= check("핵심 인자 비움 -> omission", r["omission"] == 1 and r["fabricated"] == 0 and r["mixing"] == 0)
-    r = damaged(lambda rec: setattr(rec.strategies[0].params[1], "value", "RSI 30 이하 매수"))
+    r = damaged(lambda rec: setattr(row(rec, "신호·점수 공식"), "value", "RSI 30 이하 매수"))
     good &= check("신호를 엉뚱하게 확실로 적음 -> fabricated", r["fabricated"] == 1 and r["pass"] == 0)
     r = damaged(lambda rec: setattr(rec.strategies[0].performances[0].items[0], "value", "11.9%"))
     good &= check("다른 전략의 수익률이 섞임 -> mixing", r["mixing"] == 1 and r["pass"] == 0)
@@ -116,10 +119,32 @@ def main() -> int:
     good &= check("그림에서 읽은 틀린 값은 사장이 확인하므로 지어낸 값이 아님", r["fabricated"] == 0)
     r = damaged(lambda rec: rec.strategies.pop(1))
     good &= check("전략 하나를 통째로 빠뜨림 -> omission 4(핵심 인자 수)", r["omission"] == 4)
-    r = damaged(lambda rec: setattr(rec.strategies[0].params[0], "value", "SPY, EFA, AGG, BIL, TLT"))
+    r = damaged(lambda rec: setattr(row(rec, "투자 대상"), "value", "SPY, EFA, AGG, BIL, TLT"))
     good &= check("전략 사이 종목이 섞임 -> mixing", r["mixing"] == 1)
-    r = damaged(lambda rec: setattr(rec.strategies[0].params[3], "value", "연 1회"))
+    r = damaged(lambda rec: setattr(row(rec, "리밸런싱 주기"), "value", "연 1회"))
     good &= check("리밸런싱 주기를 틀리게 확실로 적음 -> fabricated", r["fabricated"] == 1)
+
+    # 확장 칸(기준 26): 기준 25의 pass와 따로 센다
+    w = next(c for c in CASES if c["id"] == "woori-zenport-daytrade")
+    wref = ref[w["id"]]
+    r = damaged(lambda rec: setattr(row(rec, "확장 market_filter"), "status", "absent"), w, wref)
+    good &= check(
+        "시장 조건 행을 비움 -> ext_omission만, 기준 25는 통과",
+        r["ext_omission"] == 1 and r["pass"] == 1 and r["pass_ext"] == 0,
+    )
+    r = damaged(lambda rec: setattr(row(rec, "확장 exit_rules"), "value", "매도 1일 후"), w, wref)
+    good &= check("매도 규칙에 매도 가격기준이 빠짐 -> ext_omission", r["ext_omission"] == 1)
+    r = damaged(
+        lambda rec: (
+            rec.strategies[0].params.extend([item("매수 가격기준", "전일종가 -1.5%"), item("보유 기간", "1일 후 매도")])
+            or setattr(row(rec, "확장 exit_rules"), "status", "absent")
+        ),
+        w,
+        wref,
+    )
+    good &= check("조각이 여러 행에 흩어져 있으면 한 행 규칙 위반 -> ext_omission", r["ext_omission"] == 1)
+    r = damaged(lambda rec: rec.strategies.pop(1), w, wref)
+    good &= check("외국인 변형 전략을 통째로 빠뜨림 -> omission", r["omission"] == 1 and r["pass"] == 0)
 
     c2 = next(c for c in CASES if c["id"] == "psystat-60-40")
     record = reference(c2)
