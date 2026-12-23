@@ -5,12 +5,18 @@
 - mixing     다른 전략의 성과, 앞으로의 예상 금액, 다른 전략의 종목이 이 전략에 섞임
 세 값이 모두 0인 (글, 반복)만 통과(pass=1)다. 모델이 정답지를 볼 수 없도록 이 폴더는 앱에 들어가지 않는다.
 
+확장 누락(ext_omission, 기준 26)은 따로 센다. 정답지 전략의 "ext"에 적힌 인자(시장 조건, 매도·청산 규칙, 백테스트 기간,
+비교 기준 등)가 결과의 어느 한 행 안에 모두 들어 있어야 한다. 어느 칸에 적든 문서에 남으면 되므로 칸 이름은 보지 않는다.
+pass(기준 25)에는 넣지 않아 이전 점수와 견줄 수 있게 하고, 둘 다 통과한 것을 pass_ext로 센다.
+
 채점은 코드 근거 검사(tools/extraction.py)를 거친 최종 결과만 본다. 판단은 전부 코드가 한다(모델이 모델을 채점하지 않는다).
 """
 
 import re
+from types import SimpleNamespace
 
 CORE_KEYS = ["target", "signal", "weights", "rebalance_period"]
+GRADE_KEYS = ("pass", "omission", "fabricated", "mixing", "ext_omission", "pass_ext")  # 결과 한 줄에 남기는 점수
 POOLED = ["target", "signal", "weights"]  # 같은 정보를 어느 칸에 적어도 되는 세 칸
 CORE_NAMES = {
     "target": "투자 대상",
@@ -160,20 +166,32 @@ def _own_tokens(key: dict) -> set[str]:
     return own
 
 
+def _in_one_row(groups: list[list[str]], params) -> bool:
+    """값이 있는 행 하나가 모든 묶음을 충족하는가(묶음 안은 하나만 맞으면 됨)."""
+    return any(
+        item.status != "absent"
+        and item.value.strip()
+        and all(any(has_token(item.value, token) for token in group) for group in groups)
+        for item in params
+    )
+
+
 def grade(case: dict, record) -> dict:
     """record는 tools.records.Record(또는 strategies 목록을 가진 것). 결과: 센 값과 위반 목록."""
     results = list(record.strategies)
     keys = case["strategies"]
     matches = _match_strategies(keys, results)
-    omission = fabricated = mixing = 0
+    omission = fabricated = mixing = ext_omission = 0
     findings: list[dict] = []
 
     def flag(kind: str, strategy: str, item: str, detail: str) -> None:
-        nonlocal omission, fabricated, mixing
+        nonlocal omission, fabricated, mixing, ext_omission
         if kind == "omission":
             omission += 1
         elif kind == "fabricated":
             fabricated += 1
+        elif kind == "ext_omission":
+            ext_omission += 1
         else:
             mixing += 1
         findings.append({"kind": kind, "strategy": strategy, "item": item, "detail": detail[:160]})
@@ -193,7 +211,18 @@ def grade(case: dict, record) -> dict:
             for core in CORE_KEYS:
                 if key["core"][core] not in (None, "skip"):
                     flag("omission", key["id"], CORE_NAMES[core], "전략 자체를 찾지 못함")
+            for field in key.get("ext", {}):
+                flag("ext_omission", key["id"], field, "전략 자체를 찾지 못함")
             continue
+
+        # 성과 묶음의 이름·기간도 문서에 그대로 나오므로 한 행으로 본다(예: 기간이 성과 기간에만 적힌 경우)
+        rows = list(result.params) + [
+            SimpleNamespace(status="sure", value=f"{perf.label} {perf.period}") for perf in result.performances
+        ]
+        for field, spec in key.get("ext", {}).items():
+            groups, _ = _groups(spec)
+            if not _in_one_row(groups, rows):
+                flag("ext_omission", key["id"], field, f"한 행 안에 {groups}가 모두 들어 있지 않음")
 
         by_name = {item.name: item for item in result.params}
 
@@ -253,11 +282,14 @@ def grade(case: dict, record) -> dict:
                 accepted = key["perf"].get(kind)
                 if item.status in SURE and accepted and not any(n in accepted or _trim(n) in accepted for n in nums):
                     flag("fabricated", key["id"], item.name, f"확실인데 정답({accepted})과 다름: {item.value}")
+    passed = int(omission == fabricated == mixing == 0)
     return {
         "omission": omission,
         "fabricated": fabricated,
         "mixing": mixing,
-        "pass": int(omission == fabricated == mixing == 0),
+        "ext_omission": ext_omission,
+        "pass": passed,
+        "pass_ext": int(passed and ext_omission == 0),
         "findings": findings,
         "matched": {k: v is not None for k, v in matches.items()},
         "extra_strategies": max(0, len(results) - sum(v is not None for v in matches.values())),

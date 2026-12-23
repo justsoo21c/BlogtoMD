@@ -26,7 +26,7 @@ def main(variant: str) -> None:
             outcome = grader.grade(cases[row["prompt_id"]], _record_from_dict(trace["record"]))
         else:  # 앱이 '전략 없음'이라고 답한 시도
             outcome = grader.grade(cases[row["prompt_id"]], type("R", (), {"strategies": []})())
-        row["grade"] = {k: outcome[k] for k in ("pass", "omission", "fabricated", "mixing")}
+        row["grade"] = {k: outcome[k] for k in grader.GRADE_KEYS}
         row["findings"] = outcome["findings"]
     (folder / "results.jsonl").write_text(
         "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8"
