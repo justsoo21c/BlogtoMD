@@ -1,7 +1,7 @@
 """화면 사진 도구: gui/screens.py의 화면 상태를 그림 파일로 저장한다.
 
     uv run python -m tools.snapshot                 # 모든 화면
-    uv run python -m tools.snapshot main-error      # 일부만
+    uv run python -m tools.snapshot convert-invalid      # 일부만
     uv run python -m tools.snapshot --out 폴더      # 저장 위치 (기본 .tmp/screens)
 
 각 화면을 기본 크기와 최소 크기로 찍는다. 창은 화면에 띄우지 않는다.

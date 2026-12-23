@@ -60,11 +60,11 @@ def test_file_name_marks_display_scaling():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="화면 사진은 Windows 화면 모드로 찍는다")
 def test_removes_stale_pictures_of_captured_screens_only(tmp_path):
-    stale = tmp_path / "main-error@default-1x1.png"
-    other = tmp_path / "main-empty@default-1x1.png"
+    stale = tmp_path / "convert-invalid@default-1x1.png"
+    other = tmp_path / "convert-empty@default-1x1.png"
     stale.write_bytes(b"old")
     other.write_bytes(b"old")
-    result = run_snapshot("main-error", "--out", str(tmp_path))
+    result = run_snapshot("convert-invalid", "--out", str(tmp_path))
     assert result.returncode == 0, result.stderr
     assert not stale.exists()
     assert other.exists()
@@ -75,9 +75,11 @@ def test_saves_every_screen_at_both_sizes(tmp_path):
     result = run_snapshot("--out", str(tmp_path))
     assert result.returncode == 0, result.stderr
     files = sorted(path.name for path in tmp_path.glob("*.png"))
-    assert len(files) == 2 * len(SCREENS)
     for name in SCREENS:
         assert any(file.startswith(f"{name}@default-") for file in files)
+    # 작은 창 크기를 따로 정하지 않은 상자(확인창)를 뺀 화면은 최소 크기도 찍힌다
+    windows = [name for name in SCREENS if name != "convert-reconvert-confirm"]
+    for name in windows:
         assert any(file.startswith(f"{name}@min-") for file in files)
     image = QImage(str(tmp_path / files[0]))
     assert not image.isNull()
@@ -86,9 +88,9 @@ def test_saves_every_screen_at_both_sizes(tmp_path):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="화면 사진은 Windows 화면 모드로 찍는다")
 def test_saves_only_requested_screen(tmp_path):
-    result = run_snapshot("main-error", "--out", str(tmp_path))
+    result = run_snapshot("convert-invalid", "--out", str(tmp_path))
     assert result.returncode == 0, result.stderr
-    assert {path.name.split("@")[0] for path in tmp_path.glob("*.png")} == {"main-error"}
+    assert {path.name.split("@")[0] for path in tmp_path.glob("*.png")} == {"convert-invalid"}
 
 
 def test_unknown_screen_fails_without_files(tmp_path):
