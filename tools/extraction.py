@@ -93,6 +93,10 @@ def parse_payload(text: str) -> Payload:
         raise BadAIResponse(f"AI 응답이 약속한 형식이 아닙니다 ({type(error).__name__})") from None
 
 
+# AI가 '글에 없음'으로 답하면서 값 자리에 비었다는 말만 적어 보내는 경우(13칸 스키마에서 늘었다)
+ABSENT_PLACEHOLDERS = frozenset({"absent", "글에 없음", "없음", "n/a", "na", "none", "null", "-"})
+
+
 def _verify(model: ItemModel, name: str, article: Article, figure_numbers: set[int]) -> Item:
     """근거를 검사해 최종 상태를 정한다. 판단은 코드가 한다."""
     value = model.value.strip()
@@ -111,6 +115,9 @@ def _verify(model: ItemModel, name: str, article: Article, figure_numbers: set[i
         all_found = all_found and found
 
     status = model.status
+    # 근거 없이 'absent'·'없음'만 적은 것은 빈 칸. 근거가 있으면 '비용 반영 안 함' 같은 실제 값일 수 있어 남긴다.
+    if status == "absent" and value.casefold() in ABSENT_PLACEHOLDERS and not model.evidence:
+        value = ""
     if status == "absent":
         status = "check" if value else "absent"
         if status == "absent":

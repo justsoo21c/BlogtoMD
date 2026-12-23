@@ -114,6 +114,18 @@ def test_글에_없음이라면서_값을_적었으면_지어낸_것일_수_있�
     assert (row.status, row.value) == ("check", "0.1%")
 
 
+@pytest.mark.parametrize("placeholder", ["absent", "Absent", "글에 없음", "없음", "N/A", "none", "-"])
+def test_글에_없음인데_값_자리에_없음이라는_말만_적었으면_빈_칸이다(placeholder):
+    row = _row(_built({"costs": _item(placeholder, "absent", [])}), "거래 비용·세금")
+    assert (row.status, row.value, row.evidence) == ("absent", "", [])
+
+
+def test_없음이라고_적고_근거를_달았으면_실제_값일_수_있어_확인_필요다():
+    quote = _text("리밸런싱은 월 1회를 원칙으로 합니다.")
+    row = _row(_built({"costs": _item("없음", "absent", [quote])}), "거래 비용·세금")
+    assert (row.status, row.value) == ("check", "없음")
+
+
 def test_근거가_원문에_있어도_값이_비어_있으면_확인_필요다():
     row = _row(
         _built({"rebalance_period": _item("", "sure", [_text("리밸런싱은 월 1회를 원칙으로 합니다.")])}),
