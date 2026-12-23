@@ -97,11 +97,11 @@ def test_그림_근거와_함께_단_글자_근거가_원문에_없으면_확인
 
 def test_애매함은_두_곳의_근거가_모두_있어야_하고_하나라도_못_찾으면_확인_필요다():
     both = _item("4개 이상 100%", "ambiguous", [_fig(2), _text("4개만 넘어도 자산 전체를 안전자산에 넣어야 합니다.")])
-    assert _row(_built({"weights": both}), "매수·매도·비중 규칙").status == "ambiguous"
+    assert _row(_built({"weights": both}), "매수·비중 규칙").status == "ambiguous"
     one = _item("4개 이상 100%", "ambiguous", [_fig(2)])
-    assert _row(_built({"weights": one}), "매수·매도·비중 규칙").status == "check"
+    assert _row(_built({"weights": one}), "매수·비중 규칙").status == "check"
     missing = _item("x", "ambiguous", [_fig(2), _text("원문에 없는 문장")])
-    assert _row(_built({"weights": missing}), "매수·매도·비중 규칙").status == "check"
+    assert _row(_built({"weights": missing}), "매수·비중 규칙").status == "check"
 
 
 def test_글에_없음은_비어_있고_근거도_없다():
@@ -130,9 +130,23 @@ def test_공백이_다른_근거도_같은_문장으로_본다():
     assert row.status == "sure"
 
 
-def test_기본_인자_열_개가_정해진_순서로_모두_있다():
+def test_기본_인자_열세_개가_정해진_순서로_모두_있다():
     result = _built()
-    assert [item.name for item in result[0].params] == [name for _, name in CORE_PARAMS]
+    assert [item.name for item in result[0].params] == [
+        "투자 대상",
+        "신호·점수 공식",
+        "시장 조건",
+        "매수·비중 규칙",
+        "매도·청산 규칙",
+        "리밸런싱 주기",
+        "리밸런싱 시점",
+        "리밸런싱 조건",
+        "백테스트 기간",
+        "거래 비용·세금",
+        "배당 처리",
+        "데이터 출처",
+        "비교 기준(벤치마크)",
+    ]
 
 
 def test_이_밖의_인자는_기본_인자_뒤에_행으로_더한다():
